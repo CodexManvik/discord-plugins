@@ -1,0 +1,12 @@
+{
+  "name": "fastfavourites",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BetterDiscord plugin: favourite GIFs that load fast, cached in the background, and sorted into your own categories.",
+  "author": "CodexManvik",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check FastFavourites.plugin.js"
+  }
+}

@@ -1,0 +1,1205 @@
+/**
+ * @name FastFavourites
+ * @author CodexManvik
+ * @authorLink https://github.com/CodexManvik
+ * @version 1.0.0
+ * @description Makes your favourite GIFs load fast and keeps them organised: smaller previews in the GIF picker, every favourite cached in the background so the tab opens ready, your own categories right under Search Favorites, and a tidy-up for favourites that no longer load.
+ * @website https://github.com/CodexManvik/FastFavourites
+ * @source https://github.com/CodexManvik/FastFavourites/blob/main/FastFavourites.plugin.js
+ */
+
+/*
+ * Why the Favourites tab is slow (measured): for a GIF uploaded to Discord, the picker asks Discord's media server for
+ * the whole animation converted to WebP at full size, typically 1 to 9 MB each. On an ordinary connection that is
+ * seconds per GIF, and the tab loads dozens at once.
+ *
+ * What this does:
+ *   1. Smaller previews. When the picker asks for one of those full-size animations, the plugin asks for it at the size
+ *      the tile is shown, in the GIF's own shape (worked out from its size in Discord's list of favourites, because the
+ *      media server crops to whatever width and height it is given). About a fifth of the data. Everything else is
+ *      left as it is.
+ *   2. Every favourite cached in the background. Discord keeps what it has loaded, but a favourite's link changes when
+ *      Discord renews its signature (about once a day), and then the kept copy no longer matches. So, 30 seconds after
+ *      Discord starts, the plugin goes through your favourites, newest first (the picker's order), builds each preview
+ *      link exactly as the picker will ask for it, and loads the ones whose link changed since it last did, one at a
+ *      time with a short pause, so it never crowds your connection. Then one timer waits for the soonest of those links
+ *      to run out (its expiry is written in the link), and only what Discord has renewed by then is loaded again; a
+ *      full check every 6 hours is the safety net. Roughly 0.5 MB per favourite, about once a day.
+ *   3. Categories, named by you, as chips right under Search Favorites in the GIF picker: All is Discord's own grid, a
+ *      category shows just its GIFs in the same place (Search Favorites filters them too). Right-click any favourite GIF
+ *      to tick its categories, right-click a chip to rename or delete it, + New makes one. Ctrl+Alt+G (or the chip at
+ *      the end of the row) opens the same in a bigger view. Click a GIF to send it in the channel you are in, as the
+ *      picker does. Categories are kept in this plugin's settings file.
+ *   4. Removing favourites: "Remove from favourites" in a GIF's right-click menu (two clicks), and, only if you switch
+ *      it on in the settings, a daily check that removes favourites whose link no longer works (a GIF goes only after
+ *      two checks at least 12 hours apart both find it gone; a run where over half look gone changes nothing).
+ * Nothing is sent anywhere except the GIFs you choose to send, the preview requests Discord's picker would make, and
+ * (when switched on) the header-only checks of your favourites' own links.
+ *
+ * This is a client modification: Discord's terms do not allow those, so use it at your own discretion.
+ */
+
+const SIGNATURE = ['ex', 'is', 'hm'];
+const FIRST_RUN_MS = 30_000;
+const PRUNE_EVERY_MS = 20 * 60 * 60_000; // the dead-favourites check, about once a day
+const PRUNE_GAP_MS = 12 * 60 * 60_000; // a second "gone" at least this long after the first before removing
+const PRUNE_PAUSE_MS = 250;
+const SAFETY_MS = 6 * 60 * 60_000; // a full check now and then, whatever the timer says
+const AFTER_EXPIRY_MS = 60_000; // Discord renews a link once it has run out: look a minute after
+const NOT_YET_MS = 10 * 60_000; // ran out but not renewed yet: look again this much later
+const PAUSE_MS = 300;
+const NAME = 'FastFavourites';
+
+/* ---------- links (pure, tested outside Discord) ---------- */
+
+/** The size to ask for: what the picture is shown at, in screen pixels, rounded up to a step of 80 (so similar tiles share one cached copy). */
+function sizeFor(shownPx, pixelRatio = 1) {
+  const want = Math.ceil((shownPx > 0 ? shownPx : 240) * (pixelRatio || 1));
+  return Math.min(640, Math.max(160, Math.ceil(want / 80) * 80));
+}
+
+/**
+ * A full-size animated preview from Discord's media server, turned into one whose longer side is `px`, in the GIF's own
+ * shape (`size` is its [width, height] from Discord's list of favourites). The media server crops to the exact width and
+ * height it is given (keep_aspect_ratio does not stop that, and a width alone is ignored), so both are worked out from
+ * the GIF's own proportions. null, leaving the link as it is, for anything else: not Discord's media server, already
+ * sized, a GIF no bigger than that anyway, or one whose size is not known.
+ */
+function smaller(src, px, size) {
+  let u;
+  try { u = new URL(src); } catch { return null; }
+  if (u.hostname !== 'media.discordapp.net') return null;
+  if (u.searchParams.get('animated') !== 'true') return null;
+  if (u.searchParams.has('width') || u.searchParams.has('height')) return null; // it already asks for a size
+  const [w, h] = (size || []).map(Number);
+  if (!(w > 0 && h > 0)) return null;
+  // by width only: the picker's tiles are all one width, so each GIF gets one size (the same one the background cache asks for)
+  const scale = px / w;
+  if (scale >= 1) return null; // already no wider than that: full size it is
+  u.searchParams.set('width', String(Math.max(1, Math.round(w * scale))));
+  u.searchParams.set('height', String(Math.max(1, Math.round(h * scale))));
+  return u.href;
+}
+
+/** The file path of a Discord upload, which stays the same when its link is renewed; '' for anything else. */
+function attachmentPath(link) {
+  try {
+    const p = new URL(link).pathname;
+    return p.startsWith('/attachments/') ? p : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The link the picker asks for to show a Discord upload, built from its link in Discord's list of favourites, in the
+ * picker's own order (seen in its requests): media server, format=webp&animated=true, then the signature.
+ */
+function pickerLink(src) {
+  const file = attachmentPath(src);
+  if (!file) return '';
+  try {
+    const from = new URL(src).searchParams;
+    const u = new URL(`https://media.discordapp.net${file}`);
+    if (!/\.webp$/i.test(file)) u.searchParams.set('format', 'webp'); // a WebP already is one: the picker leaves format out
+    u.searchParams.set('animated', 'true');
+    for (const k of SIGNATURE) if (from.has(k)) u.searchParams.set(k, from.get(k));
+    return u.href;
+  } catch {
+    return '';
+  }
+}
+
+/** The preview link the picker ends up using for a favourite (with this plugin's smaller size applied). */
+function previewLink(src, px, size) {
+  const base = pickerLink(src);
+  return base ? smaller(base, px, size) || base : '';
+}
+
+/** True once a signed link's expiry (the hex time in "ex") has passed. */
+function expired(link, now = Date.now()) {
+  try {
+    const ex = Number.parseInt(new URL(link).searchParams.get('ex') || '', 16);
+    return Number.isFinite(ex) && ex * 1000 < now;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * When to look again: a minute after the soonest of these links runs out (that is when Discord gives it a new link,
+ * and the cached copy stops matching). Ms from now, at least `NOT_YET_MS` once one has run out, never more than the
+ * safety check; null when no link carries an expiry.
+ */
+function nextCheckIn(links, now = Date.now()) {
+  let soonest = Infinity;
+  for (const link of links) {
+    try {
+      const ex = Number.parseInt(new URL(link).searchParams.get('ex') || '', 16) * 1000;
+      if (Number.isFinite(ex) && ex < soonest) soonest = ex;
+    } catch { /* not a link */ }
+  }
+  if (soonest === Infinity) return null;
+  const wait = soonest + AFTER_EXPIRY_MS - now;
+  return Math.min(SAFETY_MS, wait > 0 ? wait : NOT_YET_MS);
+}
+
+/** What identifies a favourite for categories: a Discord upload by its file path (its link changes), anything else by its link. */
+function keyOf(fav) {
+  return attachmentPath(fav.src) || attachmentPath(fav.url) || String(fav.url || '');
+}
+
+/** A short readable name for a favourite: the file name, or the last part of its link. */
+function nameOf(fav) {
+  try {
+    const p = new URL(fav.url || fav.src).pathname.split('/').filter(Boolean).pop() || '';
+    return decodeURIComponent(p).replace(/\.(gif|webp|mp4|webm|png|jpe?g)$/i, '').replace(/[-_]+/g, ' ').replace(/ gif \d+$/, '').trim();
+  } catch {
+    return '';
+  }
+}
+
+/** Discord's list of favourites ({ link: { src, width, height, order, format } }) as a list, newest first (the picker's order). */
+function listFavourites(gifs) {
+  return Object.entries(gifs || {})
+    .map(([url, g]) => ({ url, src: g?.src || url, width: Number(g?.width) || 0, height: Number(g?.height) || 0, order: Number(g?.order) || 0, video: g?.format === 2 || /\.(mp4|webm)(\?|$)/i.test(g?.src || '') }))
+    .sort((a, b) => b.order - a.order);
+}
+
+/** The favourites to show for a view ('all', 'none', or a category id) and a search. */
+function filterFavourites(favs, categories, view, query = '') {
+  const q = String(query).trim().toLowerCase();
+  let list = favs;
+  if (view === 'none') {
+    const used = new Set(categories.flatMap((c) => c.items));
+    list = favs.filter((f) => !used.has(keyOf(f)));
+  } else if (view !== 'all') {
+    const cat = categories.find((c) => c.id === view);
+    const items = new Set(cat ? cat.items : []);
+    list = favs.filter((f) => items.has(keyOf(f)));
+  }
+  return q ? list.filter((f) => nameOf(f).toLowerCase().includes(q)) : list;
+}
+
+/** Categories with one favourite put in or taken out of one category (a new list; the old one is left as it was). */
+function toggle(categories, id, key) {
+  return categories.map((c) => (c.id !== id ? c : { ...c, items: c.items.includes(key) ? c.items.filter((k) => k !== key) : [...c.items, key] }));
+}
+
+/** A tidy category name: one line, not empty, not too long; '' when nothing is left. */
+function cleanName(raw) {
+  return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+
+/**
+ * What a favourite's headers say: 'gone' only for a clear answer that it is not there any more (not found, gone, or
+ * something that is not a picture or video), 'fine' for a picture or video, 'unknown' for anything else (no answer,
+ * not allowed, rate limited, server errors), which never counts against it.
+ */
+function verdictFor(answer) {
+  if (!answer || !answer.status) return 'unknown';
+  const { status } = answer;
+  const type = String(answer.type || '').toLowerCase();
+  if ([400, 404, 410, 415, 451].includes(status)) return 'gone';
+  if (status >= 200 && status < 300) {
+    if (!type || /^(image|video)\//.test(type) || type.includes('octet-stream')) return 'fine';
+    if (/^text\/html/.test(type)) return 'gone'; // a page (often "not found") where the GIF was
+    return 'unknown';
+  }
+  return 'unknown';
+}
+
+/**
+ * Which favourites to remove after a check. strikes: link -> when it first looked gone. A link gone again at least
+ * PRUNE_GAP_MS after its first strike is removed; a link that looked fine (or is no longer a favourite) loses its
+ * strike. If more than half of what was checked looks gone at once (10 or more), the run is not trusted.
+ */
+function decideRemovals(strikes, goneUrls, checkedUrls, now) {
+  const gone = new Set(goneUrls);
+  if (gone.size >= 10 && gone.size > checkedUrls.length / 2) return { suspicious: true, remove: [], strikes: { ...strikes } };
+  const next = {};
+  const remove = [];
+  for (const url of checkedUrls) {
+    if (!gone.has(url)) continue;
+    const first = Number(strikes[url]) || 0;
+    if (first && now - first >= PRUNE_GAP_MS) remove.push(url);
+    else next[url] = first || now;
+  }
+  return { suspicious: false, remove, strikes: next };
+}
+
+/** The first solid background colour at or above an element (what our grid needs to cover Discord's). */
+function backgroundOf(el) {
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    const c = getComputedStyle(n).backgroundColor;
+    if (c && c !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(c)) return c;
+  }
+  return 'var(--background-secondary,#2b2d31)';
+}
+
+/* ---------- the panel's look ---------- */
+
+const CSS = `
+.ff-prow{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px;flex:0 0 auto}
+.ff-prow .ff-chip{flex:0 0 auto;padding:3px 10px;font-size:12px;white-space:nowrap}
+.ff-chip:hover{background:var(--background-modifier-hover,#35373c);color:var(--interactive-hover,#fff)}
+.ff-pgrid{position:absolute;z-index:5;overflow-y:auto;overflow-x:hidden;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));grid-auto-rows:100px;gap:6px;padding:0 12px 12px;align-content:start;box-sizing:border-box}
+.ff-pgrid[hidden]{display:none}
+.ff-mtitle{padding:4px 8px 6px;font-size:11px;font-weight:700;text-transform:uppercase;opacity:.6}
+.ff-shade{position:fixed;inset:0;z-index:1002;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+.ff-panel{width:min(820px,94vw);height:min(640px,88vh);display:flex;flex-direction:column;background:var(--background-primary,#313338);color:var(--text-normal,#dbdee1);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.5);overflow:hidden;font:14px/1.4 var(--font-primary,sans-serif)}
+.ff-head{display:flex;gap:8px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--background-modifier-accent,#3f4147)}
+.ff-head h2{margin:0;font-size:16px;font-weight:700;flex:0 0 auto;color:var(--header-primary,#f2f3f5)}
+.ff-search{flex:1;min-width:0;padding:7px 10px;border-radius:6px;border:0;background:var(--background-tertiary,#1e1f22);color:inherit;font:inherit}
+.ff-x{border:0;background:none;color:var(--interactive-normal,#b5bac1);font-size:20px;cursor:pointer;padding:0 6px}
+.ff-chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-bottom:1px solid var(--background-modifier-accent,#3f4147)}
+.ff-chip{padding:4px 10px;border-radius:14px;border:1px solid var(--background-modifier-accent,#4e5058);background:var(--background-tertiary,#1e1f22);color:var(--text-normal,#dbdee1);cursor:pointer;font:inherit;font-size:13px;font-weight:500}
+.ff-chip.on{background:var(--brand-500,#5865f2);border-color:transparent;color:#fff}
+.ff-chip input{width:120px;border:0;background:transparent;color:inherit;font:inherit;outline:none}
+.ff-grid{flex:1;overflow-y:auto;padding:10px 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));grid-auto-rows:120px;gap:8px;align-content:start}
+.ff-tile{position:relative;border-radius:6px;overflow:hidden;background:var(--background-secondary,#2b2d31);cursor:pointer}
+.ff-tile img,.ff-tile video{width:100%;height:100%;object-fit:contain;display:block}
+.ff-tile:hover{outline:2px solid var(--brand-500,#5865f2)}
+.ff-tags{position:absolute;left:4px;bottom:4px;right:4px;display:flex;flex-wrap:wrap;gap:3px;pointer-events:none}
+.ff-tag{font-size:10px;padding:1px 5px;border-radius:8px;background:rgba(0,0,0,.65);color:#fff}
+.ff-empty{grid-column:1/-1;opacity:.7;padding:30px 0;text-align:center}
+.ff-foot{padding:8px 14px;font-size:12px;opacity:.75;border-top:1px solid var(--background-modifier-accent,#3f4147)}
+.ff-menu{position:fixed;z-index:1003;min-width:190px;max-width:260px;max-height:60vh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:6px;border-radius:8px;background:var(--background-floating,#111214);color:var(--text-normal,#dbdee1);box-shadow:0 8px 24px rgba(0,0,0,.5);font:14px/1.4 var(--font-primary,sans-serif)}
+.ff-menu label,.ff-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:4px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ff-menu label:hover,.ff-menu button:hover{background:var(--background-modifier-hover,rgba(79,84,92,.4))}
+.ff-menu input[type=text]{box-sizing:border-box;width:100%;margin-top:4px;padding:6px 8px;border-radius:4px;border:0;background:var(--background-tertiary,#1e1f22);color:inherit;font:inherit}
+.ff-menu .ff-danger{color:var(--text-danger,#f23f43)}
+`;
+
+/* ---------- the plugin ---------- */
+
+module.exports = class FastFavourites {
+  constructor(meta) {
+    this.meta = meta || { name: NAME };
+    this.changed = 0;
+    this.cached = 0;
+    this.lastRun = '';
+    this.done = new Set(); // links loaded this session
+  }
+
+  /* settings */
+
+  setting(key, fallback) {
+    try {
+      const v = BdApi.Data.load(this.meta.name, key);
+      return v === undefined || v === null ? fallback : v;
+    } catch {
+      return fallback;
+    }
+  }
+
+  saveSetting(key, value) {
+    try { BdApi.Data.save(this.meta.name, key, value); } catch { /* not kept */ }
+  }
+
+  categories() {
+    const list = this.setting('categories', []);
+    return Array.isArray(list) ? list.filter((c) => c && c.id && Array.isArray(c.items)) : [];
+  }
+
+  saveCategories(list) {
+    this.saveSetting('categories', list);
+  }
+
+  /* Discord's pieces */
+
+  store() {
+    const W = BdApi.Webpack;
+    return (W.getStore && W.getStore('UserSettingsProtoStore')) || (W.getByKeys && W.getByKeys('frecencyWithoutFetchingLatest'));
+  }
+
+  /** Your favourites, newest first. */
+  favourites() {
+    try { return listFavourites(this.store()?.frecencyWithoutFetchingLatest?.favoriteGifs?.gifs); } catch { return []; }
+  }
+
+  /** A favourite's [width, height] (looked up again at most every 30 s for one not found). */
+  sizeOf(src) {
+    const file = attachmentPath(src);
+    if (!file) return null;
+    if (!this.sizes || (!this.sizes.has(file) && Date.now() - this.sizesAt > 30_000)) {
+      this.sizes = new Map();
+      this.sizesAt = Date.now();
+      for (const f of this.favourites()) {
+        if (!(f.width > 0 && f.height > 0)) continue;
+        for (const link of [f.src, f.url]) {
+          const p = attachmentPath(link);
+          if (p && !this.sizes.has(p)) this.sizes.set(p, [f.width, f.height]);
+        }
+      }
+    }
+    return this.sizes.get(file) || null;
+  }
+
+  /** The tile size the picker uses, as last seen (so cached previews match what it will ask for). */
+  tilePx() {
+    const px = Number(this.setting('tileWidth', 320));
+    return px >= 160 && px <= 640 ? px : 320;
+  }
+
+  /** The small link for a full-size favourite preview, or null to leave it as it is. */
+  rewrite(value) {
+    if (typeof value !== 'string' || !value.includes('media.discordapp.net') || !value.includes('animated=true')) return null;
+    return smaller(value, this.tilePx(), this.sizeOf(value));
+  }
+
+  /**
+   * The link is changed the moment Discord sets it on a picture, before the browser starts loading anything; changing it
+   * afterwards (as before) meant the full-size download had already begun, and it then missed the cache and used the
+   * connection twice. Both ways a page sets a picture's link are covered: setAttribute('src') and the src property.
+   */
+  intercept() {
+    const self = this;
+    const proto = Element.prototype;
+    const setAttr = proto.setAttribute;
+    this.restore = [];
+    proto.setAttribute = function setAttribute(name, value) {
+      if (this instanceof HTMLImageElement && String(name).toLowerCase() === 'src') {
+        const next = self.rewrite(value);
+        if (next) {
+          self.changed += 1;
+          return setAttr.call(this, name, next);
+        }
+      }
+      return setAttr.call(this, name, value);
+    };
+    this.restore.push(() => { proto.setAttribute = setAttr; });
+    const desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    if (desc && desc.set && desc.configurable) {
+      Object.defineProperty(HTMLImageElement.prototype, 'src', {
+        ...desc,
+        set(value) {
+          const next = self.rewrite(value);
+          if (next) self.changed += 1;
+          desc.set.call(this, next || value);
+        }
+      });
+      this.restore.push(() => Object.defineProperty(HTMLImageElement.prototype, 'src', desc));
+    }
+  }
+
+  /* start and stop */
+
+  start() {
+    this.stopped = false;
+    try { BdApi.DOM.addStyle(NAME, CSS); } catch { /* old BetterDiscord: the panel looks plainer */ }
+    this.intercept();
+    this.observer = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes') this.consider(r.target);
+        else for (const node of r.addedNodes) this.scan(node);
+      }
+    });
+    this.observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+    this.scan(document.body);
+    this.onKey = (e) => {
+      if (e.ctrlKey && e.altKey && !e.shiftKey && (e.code === 'KeyG' || e.key.toLowerCase() === 'g')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.panel) this.closePanel();
+        else this.openPanel();
+      } else if (e.key === 'Escape' && (this.menu || this.panel)) {
+        e.stopPropagation();
+        if (this.menu) this.closeMenu();
+        else this.closePanel();
+      }
+    };
+    window.addEventListener('keydown', this.onKey, true);
+    this.first = setTimeout(() => this.cacheAll(), FIRST_RUN_MS);
+    this.timer = setInterval(() => this.cacheAll(), SAFETY_MS);
+    this.pruneFirst = setTimeout(() => this.pruneDead(), FIRST_RUN_MS * 4);
+    this.pruneTimer = setInterval(() => this.pruneDead(), 60 * 60_000); // runs only when a day has passed
+    this.watch = setInterval(() => this.placePicker(), 400);
+    this.onMenu = (e) => this.onContextMenu(e);
+    document.addEventListener('contextmenu', this.onMenu, true);
+  }
+
+  stop() {
+    this.stopped = true;
+    for (const undo of (this.restore || []).reverse()) undo();
+    this.restore = [];
+    this.observer?.disconnect();
+    this.observer = null;
+    window.removeEventListener('keydown', this.onKey, true);
+    clearTimeout(this.first);
+    clearInterval(this.timer);
+    clearTimeout(this.pruneFirst);
+    clearInterval(this.pruneTimer);
+    clearTimeout(this.expiryTimer);
+    clearInterval(this.watch);
+    document.removeEventListener('contextmenu', this.onMenu, true);
+    this.closePanel();
+    this.leavePicker();
+    try { BdApi.DOM.removeStyle(NAME); } catch { /* nothing to remove */ }
+  }
+
+  /* 1. smaller previews in the picker */
+
+  scan(node) {
+    if (!node || node.nodeType !== 1) return;
+    if (node.tagName === 'IMG') this.consider(node);
+    for (const img of node.querySelectorAll?.('img') || []) this.consider(img);
+  }
+
+  /** A picture now on screen: a favourite preview tells where the picker is and how wide its tiles are. */
+  consider(img) {
+    if (img.tagName !== 'IMG' || img.closest?.('.ff-panel')) return;
+    const src = img.getAttribute('src');
+    if (!src || !src.includes('media.discordapp.net') || !this.sizeOf(src)) return;
+    this.pickerImg = img; // the picker is open: the Categories button goes next to it
+    // anything set before the plugin started is changed here instead (rewrite leaves small links alone)
+    const next = this.rewrite(src);
+    if (next) {
+      img.removeAttribute('srcset');
+      img.setAttribute('src', next);
+    }
+    // the tile width, learned once the picture is laid out: what every preview, and the background cache, asks for
+    const width = img.clientWidth || 0;
+    if (width > 40) {
+      const px = sizeFor(width, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
+      if (px !== this.tilePx()) this.saveSetting('tileWidth', px);
+    }
+  }
+
+  /* 2. every favourite cached in the background */
+
+  cacheOn() {
+    return this.setting('cacheAll', true) !== false;
+  }
+
+  cacheLimit() {
+    const n = Number(this.setting('cacheLimit', 0));
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : Infinity;
+  }
+
+  /** The preview links to load now: newest first, Discord uploads only, not expired, changed since they were last loaded. */
+  toCache(favs, loaded, px = this.tilePx()) {
+    const out = [];
+    for (const f of favs.slice(0, this.cacheLimit())) {
+      const link = previewLink(f.src, px, f.width > 0 && f.height > 0 ? [f.width, f.height] : null);
+      if (!link || expired(link) || this.done.has(link) || loaded[attachmentPath(link)] === link) continue;
+      out.push(link);
+    }
+    return out;
+  }
+
+  async cacheAll() {
+    if (!this.cacheOn() || this.stopped || this.busy) return;
+    this.busy = true;
+    try {
+      const favs = this.favourites();
+      const loaded = this.setting('loaded', {}); // file path -> the preview link last loaded for it
+      const links = this.toCache(favs, loaded);
+      this.progress = { total: links.length, done: 0 };
+      for (const link of links) {
+        if (this.stopped || !this.cacheOn()) break;
+        if (await this.load(link)) loaded[attachmentPath(link)] = link;
+        this.done.add(link);
+        this.progress.done += 1;
+        if (this.progress.done % 25 === 0) this.saveSetting('loaded', loaded);
+        await new Promise((r) => setTimeout(r, PAUSE_MS));
+      }
+      // only favourites still there are remembered
+      const keep = new Set(favs.map((f) => attachmentPath(f.src)).filter(Boolean));
+      for (const p of Object.keys(loaded)) if (!keep.has(p)) delete loaded[p];
+      this.saveSetting('loaded', loaded);
+      this.lastRun = `${new Date().toLocaleTimeString()}: ${links.length ? `${this.progress.done} of ${links.length} favourite previews brought up to date` : 'everything was already cached'}.`;
+    } finally {
+      this.busy = false;
+      this.progress = null;
+    }
+    this.scheduleNext();
+  }
+
+  /** One timer, for when the soonest cached link runs out; then only what changed is loaded again. */
+  scheduleNext() {
+    clearTimeout(this.expiryTimer);
+    if (this.stopped || !this.cacheOn()) return;
+    const links = Object.values(this.setting('loaded', {}));
+    const wait = nextCheckIn(links);
+    if (wait === null) return;
+    this.nextAt = Date.now() + wait;
+    this.expiryTimer = setTimeout(() => this.cacheAll(), wait);
+  }
+
+  /** One preview, loaded as a picture just like the picker loads it, so it lands in the same cache. */
+  load(link) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      const done = (ok) => {
+        clearTimeout(timer);
+        img.onload = img.onerror = null;
+        if (ok) this.cached += 1;
+        resolve(ok);
+      };
+      const timer = setTimeout(() => done(false), 30_000);
+      img.onload = () => done(true);
+      img.onerror = () => done(false);
+      img.decoding = 'async';
+      img.src = link;
+    });
+  }
+
+  /* 3. categories */
+
+  /**
+   * Discord's Favorites view in the GIF picker: its "Search Favorites" box, the row it sits in, and the grid below it.
+   * Found by the box (its placeholder names the favourites) and what sits beside it, not by Discord's class names,
+   * which change. null when the picker is not showing your favourites.
+   */
+  findPicker() {
+    const input = [...document.querySelectorAll('input[placeholder]')].find((i) => /favou?rite/i.test(i.placeholder) && i.offsetParent !== null && !i.closest('.ff-panel'));
+    if (!input) return null;
+    let box = input.parentElement;
+    for (let i = 0; box && i < 10; i += 1, box = box.parentElement) {
+      const header = [...box.children].find((c) => c.contains(input));
+      const grid = [...box.children]
+        .filter((c) => c !== header && !c.classList.contains('ff-prow') && !c.classList.contains('ff-pgrid') && (c.querySelector('img, video') || c.scrollHeight > 100))
+        .sort((a, b) => b.offsetHeight - a.offsetHeight)[0];
+      if (header && grid) return { input, box, header, grid };
+    }
+    return null;
+  }
+
+  /**
+   * Keeps the category chips under "Search Favorites", and the chosen category's GIFs over Discord's grid. Discord's
+   * grid is never hidden or resized (it only draws the GIFs that fit its space, so hiding it empties it): ours is laid
+   * on top of it, the same place and size, and Discord's is made invisible underneath.
+   */
+  placePicker() {
+    const p = this.picker;
+    if (this.panel) {
+      if (p) this.leavePicker();
+      return;
+    }
+    // the same picker still showing: only keep our grid lined up with Discord's
+    if (p && p.row.isConnected && p.input.isConnected && p.input.offsetParent !== null) {
+      if (p.view !== 'all') this.fitOverlay(p);
+      return;
+    }
+    const at = this.findPicker();
+    if (!at) {
+      if (p) this.leavePicker();
+      return;
+    }
+    // Discord redrew the picker under us: put the chips back, on the same category
+    const recent = this.pickerLeft && Date.now() - this.pickerLeft.at < 2000 ? this.pickerLeft.view : 'all';
+    const view = p ? p.view : recent;
+    if (p) this.leavePicker();
+    const row = document.createElement('div');
+    row.className = 'ff-prow';
+    const grid = document.createElement('div');
+    grid.className = 'ff-pgrid';
+    at.header.after(row);
+    const picker = { input: at.input, box: at.box, header: at.header, theirs: at.grid, row, grid, view, query: at.input.value || '' };
+    picker.tiles = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) this.fill(e.target, picker.tiles);
+    }, { root: grid, rootMargin: '200px' });
+    picker.onSearch = () => {
+      picker.query = picker.input.value;
+      if (picker.view !== 'all') this.drawGrid(picker);
+    };
+    at.input.addEventListener('input', picker.onSearch);
+    this.picker = picker;
+    this.drawPicker();
+  }
+
+  /** Back to Discord's own view: our chips and grid go, its grid shows again. */
+  leavePicker() {
+    const p = this.picker;
+    if (!p) return;
+    this.pickerLeft = { at: Date.now(), view: p.view };
+    p.tiles?.disconnect();
+    p.row.remove();
+    p.grid.remove();
+    this.uncover(p);
+    p.input.removeEventListener('input', p.onSearch);
+    this.picker = null;
+  }
+
+  /** Discord's grid visible again, and its box as it was. */
+  uncover(p) {
+    if (p.covered) {
+      p.covered.style.visibility = p.coveredVisibility || '';
+      p.covered = null;
+    }
+    if (p.boxPosition !== undefined) {
+      p.box.style.position = p.boxPosition;
+      delete p.boxPosition;
+    }
+  }
+
+  /** Our grid exactly over Discord's (which keeps its own size, so it keeps its GIFs). */
+  fitOverlay(p) {
+    if (!p.theirs?.isConnected) {
+      const again = this.findPicker();
+      if (!again || again.box !== p.box) return;
+      this.uncover(p);
+      p.theirs = again.grid;
+    }
+    if (!p.covered) {
+      p.covered = p.theirs;
+      p.coveredVisibility = p.theirs.style.visibility;
+      p.theirs.style.visibility = 'hidden';
+    }
+    if (p.boxPosition === undefined && getComputedStyle(p.box).position === 'static') {
+      p.boxPosition = p.box.style.position;
+      p.box.style.position = 'relative';
+    }
+    if (p.grid.parentElement !== p.box) p.box.append(p.grid);
+    const b = p.box.getBoundingClientRect();
+    const r = p.theirs.getBoundingClientRect();
+    if (!p.bg) p.bg = backgroundOf(p.theirs);
+    Object.assign(p.grid.style, {
+      top: `${Math.round(r.top - b.top + p.box.scrollTop - p.box.clientTop)}px`,
+      left: `${Math.round(r.left - b.left - p.box.clientLeft)}px`,
+      width: `${Math.round(r.width)}px`,
+      height: `${Math.round(Math.max(120, r.height))}px`,
+      background: p.bg
+    });
+  }
+
+  /** The picker's chips, and either Discord's grid (All) or ours on top of it (a category). */
+  drawPicker() {
+    const p = this.picker;
+    if (!p) return;
+    this.drawChips(p, () => this.drawPicker());
+    if (p.view === 'all') {
+      p.tiles?.disconnect();
+      p.grid.replaceChildren();
+      p.grid.remove();
+      this.uncover(p);
+      return;
+    }
+    this.fitOverlay(p);
+    this.drawGrid(p);
+  }
+
+  /** The bigger view (Ctrl+Alt+G): the same chips and GIFs, with room to sort a lot at once. */
+  openPanel() {
+    if (this.panel) return;
+    if (this.picker) this.leavePicker();
+    const shade = document.createElement('div');
+    shade.className = 'ff-shade';
+    shade.addEventListener('mousedown', (e) => { if (e.target === shade) this.closePanel(); });
+    const panel = document.createElement('div');
+    panel.className = 'ff-panel';
+    panel.innerHTML = '<div class="ff-head"><h2>Favourite GIFs</h2><input class="ff-search" placeholder="Search by name"><button class="ff-x" title="Close (Esc)">×</button></div><div class="ff-chips"></div><div class="ff-grid"></div><div class="ff-foot"></div>';
+    shade.append(panel);
+    document.body.append(shade);
+    const view = { row: panel.querySelector('.ff-chips'), grid: panel.querySelector('.ff-grid'), foot: panel.querySelector('.ff-foot'), view: this.lastView || 'all', query: '' };
+    view.tiles = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) this.fill(e.target, view.tiles);
+    }, { root: view.grid, rootMargin: '300px' });
+    this.panel = shade;
+    this.panelView = view;
+    const search = panel.querySelector('.ff-search');
+    search.addEventListener('input', () => { view.query = search.value; this.drawGrid(view); });
+    panel.querySelector('.ff-x').addEventListener('click', () => this.closePanel());
+    this.drawPanel();
+    search.focus();
+  }
+
+  drawPanel() {
+    const v = this.panelView;
+    if (!v) return;
+    this.drawChips(v, () => this.drawPanel());
+    this.drawGrid(v);
+    this.lastView = v.view;
+  }
+
+  closePanel() {
+    this.closeMenu();
+    this.panelView?.tiles?.disconnect();
+    this.panelView = null;
+    this.panel?.remove();
+    this.panel = null;
+  }
+
+  /** After any change to categories: both places drawn again (counts, labels, what is shown). */
+  redrawAll() {
+    if (this.panelView) this.drawPanel();
+    if (this.picker) this.drawPicker();
+  }
+
+  /** The chips: All, each category (right-click to rename or delete), In no category, and + New. */
+  drawChips(v, redraw) {
+    const cats = this.categories();
+    const favs = this.favourites();
+    if (v.view !== 'all' && v.view !== 'none' && !cats.some((c) => c.id === v.view)) v.view = 'all';
+    const chip = (label, view, onRight) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `ff-chip${v.view === view ? ' on' : ''}`;
+      b.textContent = label;
+      b.addEventListener('click', () => { v.view = view; redraw(); });
+      if (onRight) b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); onRight(e, b); });
+      return b;
+    };
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'ff-chip';
+    add.textContent = '+ New';
+    add.title = 'Make a category';
+    add.addEventListener('click', () => this.nameInput(add, '', (name) => {
+      const list = this.categories();
+      const id = `c${Date.now().toString(36)}`;
+      list.push({ id, name, items: [] });
+      this.saveCategories(list);
+      v.view = id;
+      this.redrawAll();
+    }, redraw));
+    const extra = [];
+    if (v.input) {
+      const big = document.createElement('button');
+      big.type = 'button';
+      big.className = 'ff-chip';
+      big.textContent = '⤢';
+      big.title = 'Bigger view (Ctrl+Alt+G)';
+      big.addEventListener('click', () => this.openPanel());
+      extra.push(big);
+    }
+    v.row.replaceChildren(
+      chip(`All (${favs.length})`, 'all'),
+      ...cats.map((c) => chip(`${c.name} (${filterFavourites(favs, cats, c.id).length})`, c.id, (e, el) => this.categoryMenu(e, c, el))),
+      chip(`In no category (${filterFavourites(favs, cats, 'none').length})`, 'none'),
+      add,
+      ...extra
+    );
+  }
+
+  /** Turns a chip into a text box for a name; Enter (or clicking away) keeps it, Esc cancels. */
+  nameInput(chipEl, value, done, cancel) {
+    const input = document.createElement('input');
+    input.value = value;
+    input.placeholder = 'Category name';
+    chipEl.replaceChildren(input);
+    input.focus();
+    input.select();
+    let finished = false;
+    const finish = (keep) => {
+      if (finished) return;
+      finished = true;
+      const name = cleanName(input.value);
+      if (keep && name) done(name);
+      else cancel();
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') finish(true);
+      if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('click', (e) => e.stopPropagation());
+  }
+
+  /** Right-click on a category: rename it, or delete it (the GIFs stay in your favourites). */
+  categoryMenu(e, cat, chipEl) {
+    const menu = this.openMenu(e);
+    const rename = document.createElement('button');
+    rename.textContent = 'Rename';
+    rename.addEventListener('click', () => {
+      this.closeMenu();
+      this.nameInput(chipEl, cat.name, (name) => {
+        this.saveCategories(this.categories().map((c) => (c.id === cat.id ? { ...c, name } : c)));
+        this.redrawAll();
+      }, () => this.redrawAll());
+    });
+    const del = document.createElement('button');
+    del.className = 'ff-danger';
+    del.textContent = `Delete "${cat.name}"`;
+    let armed = false;
+    del.addEventListener('click', () => {
+      if (!armed) {
+        armed = true;
+        del.textContent = 'Click again to delete (your favourites stay)';
+        return;
+      }
+      this.saveCategories(this.categories().filter((c) => c.id !== cat.id));
+      this.closeMenu();
+      this.redrawAll();
+    });
+    menu.append(rename, del);
+  }
+
+  /** The GIFs for a view: lazily filled tiles, with their category labels. */
+  drawGrid(v) {
+    const cats = this.categories();
+    const favs = this.favourites();
+    const list = filterFavourites(favs, cats, v.view, v.query);
+    v.tiles?.disconnect();
+    v.grid.replaceChildren();
+    v.grid.scrollTop = 0;
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'ff-empty';
+      empty.textContent = !favs.length ? 'Your favourites have not loaded yet: open the GIF picker once.' : v.query ? 'Nothing by that name here.' : v.view === 'all' || v.view === 'none' ? 'Nothing here.' : 'This category is empty. Right-click any favourite GIF to put it in.';
+      v.grid.append(empty);
+    }
+    const byKey = new Map();
+    for (const c of cats) for (const k of c.items) byKey.set(k, [...(byKey.get(k) || []), c.name]);
+    for (const f of list) {
+      const tile = document.createElement('div');
+      tile.className = 'ff-tile';
+      tile.title = nameOf(f);
+      tile.fav = f;
+      const tags = byKey.get(keyOf(f));
+      if (tags) {
+        const t = document.createElement('div');
+        t.className = 'ff-tags';
+        for (const name of tags) { const s = document.createElement('span'); s.className = 'ff-tag'; s.textContent = name; t.append(s); }
+        tile.append(t);
+      }
+      tile.addEventListener('click', () => this.send(f));
+      tile.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.tileMenu(e, f); });
+      v.grid.append(tile);
+      v.tiles?.observe(tile);
+    }
+    if (v.foot) v.foot.textContent = `${list.length} shown. Click a GIF to send it here; right-click to put it in a category. ${this.progress ? `Caching in the background: ${this.progress.done} of ${this.progress.total}.` : ''}`;
+  }
+
+  /** A tile's picture, only once it is near the visible part of the grid. */
+  fill(tile, observer) {
+    if (tile.filled) return;
+    tile.filled = true;
+    observer?.unobserve(tile);
+    const f = tile.fav;
+    const link = previewLink(f.src, this.tilePx(), f.width > 0 && f.height > 0 ? [f.width, f.height] : null) || f.src;
+    const media = f.video && !attachmentPath(f.src) ? Object.assign(document.createElement('video'), { muted: true, loop: true, autoplay: true, playsInline: true }) : document.createElement('img');
+    media.src = link;
+    if (media.tagName === 'IMG') { media.loading = 'lazy'; media.alt = nameOf(f); }
+    tile.prepend(media);
+  }
+
+  /** The favourite a picture in Discord's own grid shows, matched by its file (or its link), or null. */
+  favouriteFor(src) {
+    if (!src) return null;
+    const file = attachmentPath(src);
+    const clean = String(src).split('?')[0];
+    return this.favourites().find((f) => (file && (attachmentPath(f.src) === file || attachmentPath(f.url) === file)) || f.src.split('?')[0] === clean || f.url.split('?')[0] === clean) || null;
+  }
+
+  /** Right-click on a GIF in Discord's own Favorites grid: the same category menu. */
+  onContextMenu(e) {
+    const media = e.target?.closest?.('img, video');
+    if (!media || !this.picker || !this.picker.box.contains(media) || media.closest('.ff-pgrid, .ff-prow')) return;
+    const fav = this.favouriteFor(media.currentSrc || media.getAttribute('src') || media.querySelector?.('source')?.src);
+    if (!fav) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.tileMenu(e, fav);
+  }
+
+  /** Right-click on a GIF: tick a category to put it in (or take it out), or make a new one with it in. Closes after either. */
+  tileMenu(e, fav) {
+    const menu = this.openMenu(e);
+    const key = keyOf(fav);
+    const cats = this.categories();
+    const title = document.createElement('div');
+    title.className = 'ff-mtitle';
+    title.textContent = 'Categories';
+    menu.append(title);
+    for (const c of cats) {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = c.items.includes(key);
+      box.addEventListener('change', () => {
+        this.saveCategories(toggle(this.categories(), c.id, key));
+        this.closeMenu();
+        this.redrawAll();
+      });
+      label.append(box, document.createTextNode(c.name));
+      menu.append(label);
+    }
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = cats.length ? 'New category with this GIF' : 'Name your first category';
+    input.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key !== 'Enter') return;
+      const name = cleanName(input.value);
+      if (!name) return;
+      const list = this.categories();
+      list.push({ id: `c${Date.now().toString(36)}`, name, items: [key] });
+      this.saveCategories(list);
+      this.closeMenu();
+      this.redrawAll();
+    });
+    menu.append(input);
+    // dead links and the like: out of Discord's favourites altogether (two clicks, it cannot be undone here)
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'ff-danger';
+    remove.textContent = 'Remove from favourites';
+    let armed = false;
+    remove.addEventListener('click', () => {
+      if (!armed) {
+        armed = true;
+        remove.textContent = 'Click again to remove it';
+        return;
+      }
+      this.closeMenu();
+      if (!this.dropFavourite(fav)) {
+        try { BdApi.UI.showToast('Could not remove it: unfavourite it with the star instead.', { type: 'error' }); } catch { /* no toast */ }
+      }
+    });
+    menu.append(remove);
+    setTimeout(() => input.focus(), 0);
+  }
+
+  /**
+   * Takes a GIF out of your Discord favourites, as its star does. Discord's own action when it can be found, otherwise
+   * its settings updater (the favourites live in its synced settings, keyed by the GIF's link). false if neither is there.
+   */
+  removeFavourite(fav) {
+    const W = BdApi.Webpack;
+    try {
+      const actions = W.getByKeys?.('removeFavoriteGIF');
+      if (typeof actions?.removeFavoriteGIF === 'function') {
+        actions.removeFavoriteGIF(fav.url);
+        return true;
+      }
+    } catch { /* the other way below */ }
+    try {
+      const settings = W.getModule?.((m) => typeof m?.updateAsync === 'function' && /FrecencyUserSettings/.test(m?.ProtoClass?.typeName || ''), { searchExports: true });
+      if (settings) {
+        settings.updateAsync('favoriteGifs', (state) => { if (state?.gifs) delete state.gifs[fav.url]; }, 0);
+        return true;
+      }
+    } catch { /* not found */ }
+    return false;
+  }
+
+  openMenu(e) {
+    this.closeMenu();
+    const menu = document.createElement('div');
+    menu.className = 'ff-menu';
+    // inside the GIF picker when opened from it: a click on a menu outside the picker counts, for Discord, as a click
+    // away from the picker, and closes it
+    const host = this.picker && this.picker.box.isConnected && this.picker.box.contains(e.target) ? this.picker.box : document.body;
+    const bounds = () => (host === document.body ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : host.getBoundingClientRect());
+    if (host !== document.body) menu.style.maxHeight = `${Math.max(120, bounds().bottom - bounds().top - 16)}px`;
+    menu.style.left = `${e.clientX}px`;
+    menu.style.top = `${e.clientY}px`;
+    host.append(menu);
+    // once the caller has filled it: kept within the picker (or the window), corrected if a parent shifts fixed positions
+    queueMicrotask(() => {
+      if (this.menu !== menu) return;
+      const b = bounds();
+      let r = menu.getBoundingClientRect();
+      const x = Math.max(b.left + 4, Math.min(e.clientX, b.right - r.width - 4));
+      const y = Math.max(b.top + 4, Math.min(e.clientY, b.bottom - r.height - 4));
+      menu.style.left = `${x}px`;
+      menu.style.top = `${y}px`;
+      r = menu.getBoundingClientRect();
+      menu.style.left = `${x + (x - r.left)}px`;
+      menu.style.top = `${y + (y - r.top)}px`;
+    });
+    this.menu = menu;
+    this.offMenu = (ev) => { if (!menu.contains(ev.target)) this.closeMenu(); };
+    setTimeout(() => document.addEventListener('mousedown', this.offMenu, true), 0);
+    return menu;
+  }
+
+  closeMenu() {
+    if (this.offMenu) document.removeEventListener('mousedown', this.offMenu, true);
+    this.offMenu = null;
+    this.menu?.remove();
+    this.menu = null;
+  }
+
+  /* 4. dead favourites removed (optional, off unless turned on) */
+
+  pruneOn() {
+    return this.setting('pruneDead', false) === true;
+  }
+
+  /**
+   * Once a day: asks for each favourite's headers only (no download). A clear "gone" (verdictFor) is a strike; a GIF is
+   * removed from your favourites at its second strike, at least 12 hours after the first. Anything unclear (no
+   * connection, rate limits, server errors) changes nothing, and a run where too many look gone at once is ignored.
+   * Discord uploads whose link has run out are skipped: their link cannot tell.
+   */
+  async pruneDead(force = false) {
+    if (!this.pruneOn() || this.stopped || this.pruning) return;
+    if (!force && Date.now() - Number(this.setting('pruneCheckedAt', 0)) < PRUNE_EVERY_MS) return;
+    this.pruning = { done: 0, total: 0 };
+    try {
+      const favs = this.favourites().filter((f) => !(attachmentPath(f.src) && expired(f.src)));
+      this.pruning.total = favs.length;
+      const gone = [];
+      let fine = 0;
+      for (const f of favs) {
+        if (this.stopped || !this.pruneOn()) return;
+        const verdict = verdictFor(await this.headers(f.src));
+        if (verdict === 'gone') gone.push(f);
+        else if (verdict === 'fine') fine += 1;
+        this.pruning.done += 1;
+        await new Promise((r) => setTimeout(r, PRUNE_PAUSE_MS));
+      }
+      const now = Date.now();
+      const strikes = this.setting('pruneStrikes', {}); // favourite link -> when it first looked gone
+      const result = decideRemovals(strikes, gone.map((f) => f.url), favs.map((f) => f.url), now);
+      if (result.suspicious) {
+        this.pruneReport = `${new Date().toLocaleString()}: ${gone.length} of ${gone.length + fine} looked gone at once, which is more likely a problem on the way than dead GIFs, so nothing was changed.`;
+        this.saveSetting('pruneCheckedAt', now);
+        return;
+      }
+      let removed = 0;
+      for (const url of result.remove) {
+        const fav = favs.find((f) => f.url === url);
+        if (fav && this.dropFavourite(fav)) {
+          removed += 1;
+          delete result.strikes[url];
+          const log = this.setting('pruneRemoved', []);
+          log.unshift({ url, at: now });
+          this.saveSetting('pruneRemoved', log.slice(0, 200));
+        }
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      this.saveSetting('pruneStrikes', result.strikes);
+      this.saveSetting('pruneCheckedAt', now);
+      const waiting = Object.keys(result.strikes).length;
+      this.pruneReport = `${new Date().toLocaleString()}: ${favs.length} checked, ${removed} removed${waiting ? `, ${waiting} looked gone for the first time (removed if still gone in 12 hours or more)` : ''}.`;
+      if (removed) {
+        try { BdApi.UI.showToast(`FastFavourites removed ${removed} favourite GIF${removed === 1 ? '' : 's'} that no longer load.`, { type: 'info' }); } catch { /* no toast */ }
+      }
+    } finally {
+      this.pruning = null;
+    }
+  }
+
+  /** A link's status and type, from its headers only; null when there was no answer. */
+  async headers(link) {
+    const ask = async (method, extra) => {
+      const res = await BdApi.Net.fetch(link, { method, headers: { 'User-Agent': 'Mozilla/5.0', ...extra }, timeout: 15_000 });
+      const type = res.headers?.get ? res.headers.get('content-type') : '';
+      try { res.body?.cancel?.(); } catch { /* nothing to cancel */ }
+      return { status: res.status, type: type || '' };
+    };
+    try {
+      const head = await ask('HEAD', {});
+      // some servers do not answer HEAD properly: then the first byte only
+      if ([404, 405, 501].includes(head.status) || head.status >= 500) return await ask('GET', { Range: 'bytes=0-0' });
+      return head;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Out of Discord's favourites and out of every category. */
+  dropFavourite(fav) {
+    if (!this.removeFavourite(fav)) return false;
+    const key = keyOf(fav);
+    this.saveCategories(this.categories().map((c) => ({ ...c, items: c.items.filter((k) => k !== key) })));
+    this.redrawAll();
+    setTimeout(() => this.redrawAll(), 600); // Discord's list updates a moment later
+    return true;
+  }
+
+  /** Sends a favourite in the channel you are in, as the picker does (its link as the message). */
+  send(fav) {
+    const text = fav.url;
+    try {
+      const W = BdApi.Webpack;
+      const channel = W.getStore('SelectedChannelStore')?.getChannelId();
+      const actions = W.getByKeys('sendMessage', 'editMessage');
+      if (channel && actions) {
+        actions.sendMessage(channel, { content: text, tts: false, invalidEmojis: [], validNonShortcutEmojis: [] }, undefined, {});
+        this.closeMenu();
+        this.closePanel();
+        return;
+      }
+    } catch { /* fall back below */ }
+    try {
+      // otherwise into the message box, to send yourself
+      const dispatch = BdApi.Webpack.getByKeys('ComponentDispatch')?.ComponentDispatch;
+      if (dispatch) {
+        dispatch.dispatch('INSERT_TEXT', { plainText: text, rawText: text });
+        this.closePanel();
+        return;
+      }
+    } catch { /* last way below */ }
+    try { DiscordNative.clipboard.copy(text); } catch { navigator.clipboard?.writeText(text).catch(() => {}); }
+    try { BdApi.UI.showToast('Could not send it, so its link is copied: paste it in.', { type: 'info' }); } catch { /* no toast */ }
+  }
+
+  /* settings */
+
+  getSettingsPanel() {
+    const box = document.createElement('div');
+    box.style.cssText = 'color: var(--text-normal); line-height: 1.5; padding: 8px 0';
+    const p = (text) => { const el = document.createElement('p'); el.textContent = text; box.append(el); return el; };
+    p(`This session: ${this.changed} picker previews made smaller; ${this.cached} cached in the background.`);
+    p(this.progress ? `Caching now: ${this.progress.done} of ${this.progress.total}.` : this.lastRun ? `Last background run at ${this.lastRun}${this.nextAt ? ` Next, when the soonest link runs out: ${new Date(this.nextAt).toLocaleTimeString()}.` : ''}` : 'The first background run starts 30 seconds after Discord starts.');
+    const on = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = this.cacheOn();
+    check.addEventListener('change', () => this.saveSetting('cacheAll', check.checked));
+    on.append(check, document.createTextNode(' Cache all favourites in the background (about 0.5 MB each, roughly once a day)'));
+    box.append(on);
+    const limit = p('Only the newest (empty for all):');
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.value = this.cacheLimit() === Infinity ? '' : String(this.cacheLimit());
+    input.style.cssText = 'width: 100px; padding: 6px; margin-left: 8px';
+    input.addEventListener('change', () => this.saveSetting('cacheLimit', Math.max(0, Math.round(Number(input.value) || 0))));
+    limit.append(input);
+    const prune = document.createElement('label');
+    prune.style.cssText = 'display: block; margin-top: 14px';
+    const pruneCheck = document.createElement('input');
+    pruneCheck.type = 'checkbox';
+    pruneCheck.checked = this.pruneOn();
+    pruneCheck.addEventListener('change', () => {
+      this.saveSetting('pruneDead', pruneCheck.checked);
+      if (pruneCheck.checked) setTimeout(() => this.pruneDead(), 2000);
+    });
+    prune.append(pruneCheck, document.createTextNode(' Remove favourites that no longer load (checked about once a day; a GIF goes only after two checks at least 12 hours apart both find it gone)'));
+    box.append(prune);
+    const removedLog = this.setting('pruneRemoved', []);
+    p(this.pruning ? `Checking now: ${this.pruning.done} of ${this.pruning.total}.` : this.pruneReport ? `Last check ${this.pruneReport}` : this.pruneOn() ? 'The first check runs 2 minutes after Discord starts, then about once a day.' : 'Off.');
+    if (removedLog.length) {
+      const list = document.createElement('details');
+      const sum = document.createElement('summary');
+      sum.textContent = `Removed so far: ${removedLog.length} (their links, if you want one back)`;
+      list.append(sum);
+      for (const r of removedLog.slice(0, 50)) {
+        const line = document.createElement('div');
+        line.style.cssText = 'font-size: 12px; opacity: .8; word-break: break-all; user-select: text';
+        line.textContent = `${new Date(r.at).toLocaleDateString()}  ${r.url}`;
+        list.append(line);
+      }
+      box.append(list);
+    }
+    const open = document.createElement('button');
+    open.textContent = 'Open categories (Ctrl+Alt+G)';
+    open.style.cssText = 'margin-top: 10px; padding: 6px 12px; cursor: pointer';
+    open.addEventListener('click', () => this.openPanel());
+    box.append(open);
+    return box;
+  }
+};
+
+module.exports.sizeFor = sizeFor;
+module.exports.smaller = smaller;
+module.exports.attachmentPath = attachmentPath;
+module.exports.pickerLink = pickerLink;
+module.exports.previewLink = previewLink;
+module.exports.expired = expired;
+module.exports.nextCheckIn = nextCheckIn;
+module.exports.keyOf = keyOf;
+module.exports.nameOf = nameOf;
+module.exports.listFavourites = listFavourites;
+module.exports.filterFavourites = filterFavourites;
+module.exports.toggle = toggle;
+module.exports.cleanName = cleanName;
+module.exports.verdictFor = verdictFor;
+module.exports.decideRemovals = decideRemovals;
