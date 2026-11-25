@@ -82,3 +82,12 @@ test('a favourite is removed only at its second strike, 12 hours or more after t
   const many = Array.from({ length: 30 }, (_, i) => `u${i}`);
   assert.equal(P.decideRemovals({}, many.slice(0, 16), many, now).suspicious, true);
 });
+
+test('the background work goes as hard as the connection allows', () => {
+  assert.equal(P.speedFor(0), 'normal', 'nothing measured yet');
+  assert.equal(P.speedFor(2), 'slow');
+  assert.equal(P.speedFor(8), 'normal', 'about 1 MB/s');
+  assert.equal(P.speedFor(100), 'fast');
+  assert.equal(P.blend(0, 10), 10, 'the first measurement is taken as it is');
+  assert.equal(P.blend(10, 20), 13, 'later ones move it a little at a time');
+});

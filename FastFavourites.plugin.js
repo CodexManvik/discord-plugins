@@ -2,7 +2,7 @@
  * @name FastFavourites
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.0.0
+ * @version 1.1.0
  * @description Makes your favourite GIFs load fast and keeps them organised: smaller previews in the GIF picker, every favourite cached in the background so the tab opens ready, your own categories right under Search Favorites, and a tidy-up for favourites that no longer load.
  * @website https://github.com/CodexManvik/FastFavourites
  * @source https://github.com/CodexManvik/FastFavourites/blob/main/FastFavourites.plugin.js
@@ -48,6 +48,19 @@ const SAFETY_MS = 6 * 60 * 60_000; // a full check now and then, whatever the ti
 const AFTER_EXPIRY_MS = 60_000; // Discord renews a link once it has run out: look a minute after
 const NOT_YET_MS = 10 * 60_000; // ran out but not renewed yet: look again this much later
 const PAUSE_MS = 300;
+// background work (caching, the dead-favourite check) waits until Discord has been left alone this long, or is in the
+// background, so it never competes with the chats you are reading for your connection
+const IDLE_MS = 30_000;
+/**
+ * How hard the background work goes, by connection: on a fast one it carries on while you use Discord, on a slow one it
+ * waits for a quiet spell, takes longer pauses and keeps to your newest favourites. Chosen from the speed measured on its
+ * own preview downloads (or picked by hand in the settings).
+ */
+const SPEEDS = {
+  fast: { label: 'Fast', idle: false, pauseMs: 100, limit: Infinity, says: 'caches all your favourites, even while you use Discord' },
+  normal: { label: 'Normal', idle: true, pauseMs: 300, limit: Infinity, says: 'caches all your favourites, only while you are not using Discord' },
+  slow: { label: 'Slow', idle: true, pauseMs: 1000, limit: 200, says: 'caches your newest 200, slowly, only while you are not using Discord' }
+};
 const NAME = 'FastFavourites';
 
 /* ---------- links (pure, tested outside Discord) ---------- */
@@ -229,6 +242,19 @@ function decideRemovals(strikes, goneUrls, checkedUrls, now) {
 }
 
 /** The first solid background colour at or above an element (what our grid needs to cover Discord's). */
+/** The speed profile for a measured speed in Mbit/s ('normal' when nothing has been measured yet). */
+function speedFor(mbps) {
+  if (!(mbps > 0)) return 'normal';
+  if (mbps >= 25) return 'fast';
+  if (mbps >= 5) return 'normal';
+  return 'slow';
+}
+
+/** A new measurement folded into the running figure (recent downloads count most). */
+function blend(old, sample) {
+  return old > 0 ? old * 0.7 + sample * 0.3 : sample;
+}
+
 function backgroundOf(el) {
   for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
     const c = getComputedStyle(n).backgroundColor;
@@ -363,6 +389,7 @@ module.exports = class FastFavourites {
         const next = self.rewrite(value);
         if (next) {
           self.changed += 1;
+          self.mark(this);
           return setAttr.call(this, name, next);
         }
       }
@@ -375,7 +402,10 @@ module.exports = class FastFavourites {
         ...desc,
         set(value) {
           const next = self.rewrite(value);
-          if (next) self.changed += 1;
+          if (next) {
+            self.changed += 1;
+            self.mark(this);
+          }
           desc.set.call(this, next || value);
         }
       });
@@ -383,12 +413,25 @@ module.exports = class FastFavourites {
     }
   }
 
+  /**
+   * A picture whose link was made smaller: a preview in the GIF picker (the picker asks for favourites at full size; a GIF
+   * in a chat is asked for at a set size, so it is never one of these). Only these teach the plugin the picker's tile size.
+   */
+  mark(img) {
+    try { (this.previews ||= new WeakSet()).add(img); } catch { /* not kept */ }
+  }
+
   /* start and stop */
 
   start() {
     this.stopped = false;
+    // when you last used Discord (typed, clicked, scrolled, moved the mouse): background work waits for a quiet spell
+    this.activeAt = Date.now();
+    this.onActive = () => { this.activeAt = Date.now(); };
+    for (const type of ['keydown', 'pointerdown', 'wheel', 'mousemove']) window.addEventListener(type, this.onActive, { capture: true, passive: true });
     try { BdApi.DOM.addStyle(NAME, CSS); } catch { /* old BetterDiscord: the panel looks plainer */ }
     this.intercept();
+    this.measureSpeed();
     this.observer = new MutationObserver((records) => {
       for (const r of records) {
         if (r.type === 'attributes') this.consider(r.target);
@@ -421,10 +464,13 @@ module.exports = class FastFavourites {
 
   stop() {
     this.stopped = true;
+    for (const type of ['keydown', 'pointerdown', 'wheel', 'mousemove']) window.removeEventListener(type, this.onActive, { capture: true, passive: true });
     for (const undo of (this.restore || []).reverse()) undo();
     this.restore = [];
     this.observer?.disconnect();
     this.observer = null;
+    this.speedObserver?.disconnect();
+    this.speedObserver = null;
     window.removeEventListener('keydown', this.onKey, true);
     clearTimeout(this.first);
     clearInterval(this.timer);
@@ -458,7 +504,11 @@ module.exports = class FastFavourites {
       img.removeAttribute('srcset');
       img.setAttribute('src', next);
     }
-    // the tile width, learned once the picture is laid out: what every preview, and the background cache, asks for
+    // the tile width, learned once the picture is laid out: what every preview, and the background cache, asks for. Only
+    // from the picker's own previews: a favourite someone posts in a chat is shown wider, and learning from it changed the
+    // size back and forth, so every cached preview stopped matching and was downloaded again
+    if (next) this.mark(img);
+    if (!this.previews?.has(img)) return;
     const width = img.clientWidth || 0;
     if (width > 40) {
       const px = sizeFor(width, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
@@ -472,9 +522,11 @@ module.exports = class FastFavourites {
     return this.setting('cacheAll', true) !== false;
   }
 
+  /** How many favourites to cache: the number set in the settings, and no more than the speed profile takes. */
   cacheLimit() {
     const n = Number(this.setting('cacheLimit', 0));
-    return Number.isFinite(n) && n > 0 ? Math.round(n) : Infinity;
+    const set = Number.isFinite(n) && n > 0 ? Math.round(n) : Infinity;
+    return Math.min(set, SPEEDS[this.speed()].limit);
   }
 
   /** The preview links to load now: newest first, Discord uploads only, not expired, changed since they were last loaded. */
@@ -497,12 +549,13 @@ module.exports = class FastFavourites {
       const links = this.toCache(favs, loaded);
       this.progress = { total: links.length, done: 0 };
       for (const link of links) {
-        if (this.stopped || !this.cacheOn()) break;
+        if (!(await this.whenIdle()) || !this.cacheOn()) break;
         if (await this.load(link)) loaded[attachmentPath(link)] = link;
         this.done.add(link);
         this.progress.done += 1;
-        if (this.progress.done % 25 === 0) this.saveSetting('loaded', loaded);
-        await new Promise((r) => setTimeout(r, PAUSE_MS));
+        // written now and then, not after every few: it is one file with a line per favourite
+        if (this.progress.done % 200 === 0) this.saveSetting('loaded', loaded);
+        await new Promise((r) => setTimeout(r, SPEEDS[this.speed()].pauseMs));
       }
       // only favourites still there are remembered
       const keep = new Set(favs.map((f) => attachmentPath(f.src)).filter(Boolean));
@@ -514,6 +567,56 @@ module.exports = class FastFavourites {
       this.progress = null;
     }
     this.scheduleNext();
+  }
+
+  /** The speed measured on the plugin's own downloads (Mbit/s), or Chromium's own estimate, or 0 when there is neither yet. */
+  speedMbps() {
+    const kept = Number(this.setting('speedMbps', 0));
+    if (kept > 0) return kept;
+    const guess = Number(globalThis.navigator?.connection?.downlink || 0); // capped at 10 by the browser: a first guess only
+    return guess > 0 ? guess : 0;
+  }
+
+  /** The profile in use: the one picked in the settings, or the one the measured speed gets. */
+  speed() {
+    const picked = this.setting('speedProfile', 'auto');
+    return SPEEDS[picked] ? picked : speedFor(this.speedMbps());
+  }
+
+  /** Watches the plugin's own preview downloads (they are the only ones it asked for) to measure the connection. */
+  measureSpeed() {
+    this.pending = new Set();
+    if (typeof PerformanceObserver !== 'function') return;
+    this.speedObserver = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (!this.pending.has(e.name)) continue;
+        this.pending.delete(e.name);
+        // a real download of some size (one from the cache, or a tiny one, says nothing about the connection)
+        const bytes = e.transferSize || 0;
+        const secs = (e.responseEnd - e.responseStart) / 1000;
+        if (bytes < 100_000 || !(secs > 0.05)) continue;
+        const mbps = (bytes * 8) / secs / 1e6;
+        this.saveSetting('speedMbps', Math.round(blend(Number(this.setting('speedMbps', 0)), mbps) * 10) / 10);
+      }
+    });
+    try { this.speedObserver.observe({ type: 'resource' }); } catch { this.speedObserver = null; }
+  }
+
+  /** Discord is not being used: in the background, or left alone for IDLE_MS. */
+  idle() {
+    return document.hidden || Date.now() - (this.activeAt || 0) >= IDLE_MS;
+  }
+
+  /** Resolves once Discord is not being used (checked every 2 s), or false if the plugin was stopped meanwhile. */
+  async whenIdle() {
+    // on a fast connection there is no need to wait: the background work cannot crowd anything out
+    if (!SPEEDS[this.speed()].idle) return !this.stopped;
+    while (!this.stopped && !this.idle()) {
+      this.waiting = true;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    this.waiting = false;
+    return !this.stopped;
   }
 
   /** One timer, for when the soonest cached link runs out; then only what changed is loaded again. */
@@ -541,6 +644,7 @@ module.exports = class FastFavourites {
       img.onload = () => done(true);
       img.onerror = () => done(false);
       img.decoding = 'async';
+      this.pending?.add(link);
       img.src = link;
     });
   }
@@ -1036,7 +1140,7 @@ module.exports = class FastFavourites {
       const gone = [];
       let fine = 0;
       for (const f of favs) {
-        if (this.stopped || !this.pruneOn()) return;
+        if (!(await this.whenIdle()) || !this.pruneOn()) return;
         const verdict = verdictFor(await this.headers(f.src));
         if (verdict === 'gone') gone.push(f);
         else if (verdict === 'fine') fine += 1;
@@ -1137,7 +1241,27 @@ module.exports = class FastFavourites {
     box.style.cssText = 'color: var(--text-normal); line-height: 1.5; padding: 8px 0';
     const p = (text) => { const el = document.createElement('p'); el.textContent = text; box.append(el); return el; };
     p(`This session: ${this.changed} picker previews made smaller; ${this.cached} cached in the background.`);
-    p(this.progress ? `Caching now: ${this.progress.done} of ${this.progress.total}.` : this.lastRun ? `Last background run at ${this.lastRun}${this.nextAt ? ` Next, when the soonest link runs out: ${new Date(this.nextAt).toLocaleTimeString()}.` : ''}` : 'The first background run starts 30 seconds after Discord starts.');
+    p(this.progress ? `Caching${this.waiting ? ' (paused while you use Discord)' : ' now'}: ${this.progress.done} of ${this.progress.total}.` : this.lastRun ? `Last background run at ${this.lastRun}${this.nextAt ? ` Next, when the soonest link runs out: ${new Date(this.nextAt).toLocaleTimeString()}.` : ''}` : (SPEEDS[this.speed()].idle ? 'The first background run starts once Discord has been left alone for 30 seconds (or is in the background), so it never slows your chats.' : 'The first background run starts 30 seconds after Discord starts.'));
+    const mbps = this.speedMbps();
+    const now = this.speed();
+    const conn = p(`Connection: ${mbps ? `about ${mbps >= 10 ? Math.round(mbps) : mbps.toFixed(1)} Mbit/s, measured on its own downloads` : 'not measured yet'}. Profile: `);
+    const pick = document.createElement('select');
+    pick.style.cssText = 'padding: 4px; margin-left: 4px';
+    for (const [value, text] of [['auto', `Automatic (${SPEEDS[speedFor(mbps)].label.toLowerCase()} now)`], ...Object.entries(SPEEDS).map(([k, v]) => [k, v.label])]) {
+      const o = document.createElement('option');
+      o.value = value;
+      o.textContent = text;
+      o.selected = this.setting('speedProfile', 'auto') === value;
+      pick.append(o);
+    }
+    const says = document.createElement('div');
+    says.style.cssText = 'font-size: 12px; opacity: .8';
+    says.textContent = `This ${SPEEDS[now].says}.`;
+    pick.addEventListener('change', () => {
+      this.saveSetting('speedProfile', pick.value);
+      says.textContent = `This ${SPEEDS[this.speed()].says}.`;
+    });
+    conn.append(pick, says);
     const on = document.createElement('label');
     const check = document.createElement('input');
     check.type = 'checkbox';
@@ -1203,3 +1327,5 @@ module.exports.toggle = toggle;
 module.exports.cleanName = cleanName;
 module.exports.verdictFor = verdictFor;
 module.exports.decideRemovals = decideRemovals;
+module.exports.speedFor = speedFor;
+module.exports.blend = blend;

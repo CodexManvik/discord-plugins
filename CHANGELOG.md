@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0
+
+- Background caching no longer slows your chats: it waits until you have left Discord alone for 30 seconds, or Discord
+  is in the background.
+- It adapts to your connection. It measures the speed of its own downloads and picks a profile:
+  - **Fast:** caches even while you use Discord.
+  - **Normal:** caches only while you are not using Discord.
+  - **Slow:** your newest 200 favourites only, with longer pauses.
+
+  You can also pick one yourself in the settings.
+- Fixed: a favourite GIF posted in a chat could change the remembered tile size, so every cached preview was downloaded
+  again.
+- The settings file is written much less often.
+
 ## 1.0.0
 
 First public release.
