@@ -91,3 +91,25 @@ test('the background work goes as hard as the connection allows', () => {
   assert.equal(P.blend(0, 10), 10, 'the first measurement is taken as it is');
   assert.equal(P.blend(10, 20), 13, 'later ones move it a little at a time');
 });
+
+test('a Discord upload is only checked through a signed, unexpired link: without one Discord says 404 for a file that is there', () => {
+  const now = Date.now();
+  const path = 'https://cdn.discordapp.com/attachments/1/2/cat.gif';
+  assert.equal(P.checkable(path, now), false, 'unsigned (an old favourite): never judged');
+  assert.equal(P.checkable(`${path}?ex=${hex(now - HOUR)}&is=a&hm=b`, now), false, 'signature run out');
+  assert.equal(P.checkable(`${path}?ex=${hex(now + HOUR)}&is=a&hm=b`, now), true);
+  assert.equal(P.checkable(`${path}?ex=${hex(now + HOUR)}`, now), false, 'half a signature');
+  assert.equal(P.checkable('https://media.tenor.com/abc/x.mp4', now), true, 'not an upload: its own link answers');
+});
+
+test('a removed favourite is put back as it was, or with a fresh link and its real size', () => {
+  const gif = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0xe0, 0x01, 0x0e, 0x01]); // GIF89a, 480 x 270
+  assert.deepEqual(P.gifSize(gif), [480, 270]);
+  assert.deepEqual(P.gifSize(Uint8Array.from([1, 2, 3])), [0, 0]);
+  const kept = { url: 'https://tenor.com/view/x', src: 'https://media.tenor.com/a.mp4', width: 498, height: 280, format: 2 };
+  assert.deepEqual(P.restoreEntry(kept), { url: kept.url, src: kept.src, width: 498, height: 280, format: 2 });
+  const old = { url: 'https://cdn.discordapp.com/attachments/1/2/cat.gif' };
+  const fresh = `https://cdn.discordapp.com/attachments/1/2/cat.gif?ex=${hex(Date.now() + HOUR)}&is=a&hm=b`;
+  assert.deepEqual(P.restoreEntry(old, fresh, [480, 270]), { url: old.url, src: fresh, width: 480, height: 270, format: 1 });
+  assert.deepEqual(P.restoreEntry(old), { url: old.url, src: old.url, width: 320, height: 320, format: 1 }, 'nothing better known');
+});

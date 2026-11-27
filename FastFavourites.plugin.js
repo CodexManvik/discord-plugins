@@ -2,7 +2,7 @@
  * @name FastFavourites
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.1.1
+ * @version 1.2.0
  * @description Makes your favourite GIFs load fast and keeps them organised: smaller previews in the GIF picker, every favourite cached in the background so the tab opens ready, your own categories right under Search Favorites, and a tidy-up for favourites that no longer load.
  * @website https://github.com/CodexManvik/FastFavourites
  * @source https://github.com/CodexManvik/FastFavourites/blob/main/FastFavourites.plugin.js
@@ -242,6 +242,41 @@ function decideRemovals(strikes, goneUrls, checkedUrls, now) {
 }
 
 /** The first solid background colour at or above an element (what our grid needs to cover Discord's). */
+/**
+ * Whether a favourite's link can be checked at all. A Discord upload's link only answers with its signature (ex, is, hm)
+ * and before that runs out: without one Discord says 404 for a file that is still there (an old favourite keeps an
+ * unsigned link, and Discord renews it only when it shows the GIF). Checking those removed working GIFs; they are skipped.
+ */
+function checkable(link, now = Date.now()) {
+  if (!attachmentPath(link)) return true;
+  try {
+    const q = new URL(link).searchParams;
+    return SIGNATURE.every((k) => q.get(k)) && !expired(link, now);
+  } catch {
+    return false;
+  }
+}
+
+/** A GIF's width and height from the first bytes of the file ([0, 0] when it is not a GIF). */
+function gifSize(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  if (b.length < 10 || String.fromCharCode(b[0], b[1], b[2]) !== 'GIF') return [0, 0];
+  return [b[6] | (b[7] << 8), b[8] | (b[9] << 8)];
+}
+
+/** The favourite to put back for a removed one: its own details where they were kept, a fresh link and size where not. */
+function restoreEntry(record, fresh = '', size = [0, 0]) {
+  const [w, h] = size;
+  const src = record.src && checkable(record.src) ? record.src : fresh || record.src || record.url;
+  return {
+    url: record.url,
+    src,
+    width: record.width > 0 ? record.width : w > 0 ? w : 320,
+    height: record.height > 0 ? record.height : h > 0 ? h : 320,
+    format: record.format || (/\.(mp4|webm)(\?|$)/i.test(src) ? 2 : 1)
+  };
+}
+
 /** The speed profile for a measured speed in Mbit/s ('normal' when nothing has been measured yet). */
 function speedFor(mbps) {
   if (!(mbps > 0)) return 'normal';
@@ -432,6 +467,14 @@ module.exports = class FastFavourites {
     try { BdApi.DOM.addStyle(NAME, CSS); } catch { /* old BetterDiscord: the panel looks plainer */ }
     this.intercept();
     this.measureSpeed();
+    // once: strikes against Discord uploads from before 1.2 came from links that could not answer truthfully
+    if (!this.setting('pruneFixed', false)) {
+      const strikes = this.setting('pruneStrikes', {});
+      for (const url of Object.keys(strikes)) if (attachmentPath(url)) delete strikes[url];
+      this.saveSetting('pruneStrikes', strikes);
+      this.saveSetting('pruneFixed', true);
+    }
+    this.pruneReport = this.setting('pruneReport', '');
     this.observer = new MutationObserver((records) => {
       for (const r of records) {
         if (r.type === 'attributes') this.consider(r.target);
@@ -1172,15 +1215,19 @@ module.exports = class FastFavourites {
     if (!force && Date.now() - Number(this.setting('pruneCheckedAt', 0)) < PRUNE_EVERY_MS) return;
     this.pruning = { done: 0, total: 0 };
     try {
-      const favs = this.favourites().filter((f) => !(attachmentPath(f.src) && expired(f.src)));
+      const keep = new Set(this.setting('pruneKeep', []));
+      const all = this.favourites();
+      const favs = all.filter((f) => checkable(f.src) && !keep.has(f.url));
       this.pruning.total = favs.length;
       const gone = [];
       let fine = 0;
+      let unclear = 0;
       for (const f of favs) {
         if (!(await this.whenIdle()) || !this.pruneOn()) return;
         const verdict = verdictFor(await this.headers(f.src));
         if (verdict === 'gone') gone.push(f);
         else if (verdict === 'fine') fine += 1;
+        else unclear += 1;
         this.pruning.done += 1;
         await new Promise((r) => setTimeout(r, PRUNE_PAUSE_MS));
       }
@@ -1199,7 +1246,8 @@ module.exports = class FastFavourites {
           removed += 1;
           delete result.strikes[url];
           const log = this.setting('pruneRemoved', []);
-          log.unshift({ url, at: now });
+          // everything needed to put it back exactly as it was
+          log.unshift({ url, src: fav.src, width: fav.width, height: fav.height, format: fav.video ? 2 : 1, at: now });
           this.saveSetting('pruneRemoved', log.slice(0, 200));
         }
         await new Promise((r) => setTimeout(r, 1000));
@@ -1207,7 +1255,8 @@ module.exports = class FastFavourites {
       this.saveSetting('pruneStrikes', result.strikes);
       this.saveSetting('pruneCheckedAt', now);
       const waiting = Object.keys(result.strikes).length;
-      this.pruneReport = `${new Date().toLocaleString()}: ${favs.length} checked, ${removed} removed${waiting ? `, ${waiting} looked gone for the first time (removed if still gone in 12 hours or more)` : ''}.`;
+      this.pruneReport = `${new Date().toLocaleString()}: ${favs.length} checked (${fine} fine, ${gone.length} gone, ${unclear} could not tell), ${removed} removed${waiting ? `, ${waiting} looked gone for the first time (removed if still gone in 12 hours or more)` : ''}. ${all.length - favs.length} skipped: uploads whose link Discord has not renewed yet cannot be checked.`;
+      this.saveSetting('pruneReport', this.pruneReport);
       if (removed) {
         try { BdApi.UI.showToast(`FastFavourites removed ${removed} favourite GIF${removed === 1 ? '' : 's'} that no longer load.`, { type: 'info' }); } catch { /* no toast */ }
       }
@@ -1232,6 +1281,67 @@ module.exports = class FastFavourites {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Fresh, signed links for Discord uploads, as Discord's own picker gets them (its link-renewal request): Map of the old
+   * link to the new one. Empty when Discord's request helper cannot be found; the old link is used then.
+   */
+  async freshLinks(urls) {
+    const out = new Map();
+    if (!urls.length) return out;
+    try {
+      const http = BdApi.Webpack.getByKeys?.('get', 'post', 'put', 'del');
+      if (typeof http?.post !== 'function') return out;
+      for (let i = 0; i < urls.length; i += 50) {
+        const res = await http.post({ url: '/attachments/refresh-urls', body: { attachment_urls: urls.slice(i, i + 50) } });
+        for (const r of res?.body?.refreshed_urls || []) if (r?.original && r?.refreshed) out.set(r.original, r.refreshed);
+      }
+    } catch { /* the old links are used */ }
+    return out;
+  }
+
+  /** A GIF's size from its first bytes, without downloading the rest ([0, 0] when it cannot be told). */
+  async sizeFromLink(link) {
+    try {
+      const res = await BdApi.Net.fetch(link, { headers: { Range: 'bytes=0-15', 'User-Agent': 'Mozilla/5.0' }, timeout: 15_000 });
+      return gifSize(new Uint8Array(await res.arrayBuffer()));
+    } catch {
+      return [0, 0];
+    }
+  }
+
+  /**
+   * Puts back what the tidy-up removed (all of it, or the links given), with Discord's own "add to favourites" action. Those
+   * are kept out of later checks. Resolves to { put, failed, reason }.
+   */
+  async restoreRemoved(only = null) {
+    const W = BdApi.Webpack;
+    const actions = W.getByKeys?.('addFavoriteGIF');
+    if (typeof actions?.addFavoriteGIF !== 'function') return { put: 0, failed: 0, reason: 'Discord\'s "add to favourites" action was not found, so nothing was changed.' };
+    const have = new Set(this.favourites().map((f) => f.url));
+    const log = this.setting('pruneRemoved', []);
+    const todo = log.filter((r) => !have.has(r.url) && (!only || only.includes(r.url)));
+    const fresh = await this.freshLinks(todo.filter((r) => attachmentPath(r.url) && !(r.src && checkable(r.src))).map((r) => r.url));
+    const keep = new Set(this.setting('pruneKeep', []));
+    let put = 0;
+    let failed = 0;
+    for (const r of todo) {
+      try {
+        const link = fresh.get(r.url) || '';
+        const size = r.width > 0 && r.height > 0 ? [r.width, r.height] : await this.sizeFromLink(link || r.src || r.url);
+        actions.addFavoriteGIF(restoreEntry(r, link, size));
+        keep.add(r.url);
+        put += 1;
+      } catch {
+        failed += 1;
+      }
+      await new Promise((res) => setTimeout(res, 250));
+    }
+    this.saveSetting('pruneKeep', [...keep]);
+    this.saveSetting('pruneRemoved', this.setting('pruneRemoved', []).filter((r) => !keep.has(r.url)));
+    setTimeout(() => this.redrawAll(), 800);
+    return { put, failed, reason: '' };
   }
 
   /** Out of Discord's favourites and out of every category. */
@@ -1327,6 +1437,35 @@ module.exports = class FastFavourites {
     box.append(prune);
     const removedLog = this.setting('pruneRemoved', []);
     p(this.pruning ? `Checking now: ${this.pruning.done} of ${this.pruning.total}.` : this.pruneReport ? `Last check ${this.pruneReport}` : this.pruneOn() ? 'The first check runs 2 minutes after Discord starts, then about once a day.' : 'Off.');
+    const row = document.createElement('div');
+    row.style.cssText = 'display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0';
+    const btn = (text, run) => {
+      const b = document.createElement('button');
+      b.textContent = text;
+      b.style.cssText = 'padding: 6px 12px; cursor: pointer';
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        try { await run(b); } finally { b.disabled = false; }
+      });
+      row.append(b);
+      return b;
+    };
+    const said = p('');
+    if (this.pruneOn()) {
+      btn('Check now', async () => {
+        said.textContent = 'Checking (it pauses while you use Discord, unless your connection is fast)…';
+        await this.pruneDead(true);
+        said.textContent = this.pruneReport ? `Last check ${this.pruneReport}` : 'Done.';
+      });
+    }
+    if (removedLog.length) {
+      btn(`Put back the ${removedLog.length} it removed`, async () => {
+        said.textContent = 'Putting them back…';
+        const r = await this.restoreRemoved();
+        said.textContent = r.reason || `Put back ${r.put} favourite${r.put === 1 ? '' : 's'}${r.failed ? `; ${r.failed} could not be` : ''}. They will not be checked again.`;
+      });
+    }
+    box.append(row);
     if (removedLog.length) {
       const list = document.createElement('details');
       const sum = document.createElement('summary');
@@ -1366,3 +1505,6 @@ module.exports.verdictFor = verdictFor;
 module.exports.decideRemovals = decideRemovals;
 module.exports.speedFor = speedFor;
 module.exports.blend = blend;
+module.exports.checkable = checkable;
+module.exports.gifSize = gifSize;
+module.exports.restoreEntry = restoreEntry;

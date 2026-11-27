@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Fixed: the tidy-up could remove Discord uploads that still worked. An upload whose link has no signature answers
+  "not found" even when the file is there, so uploads are now only checked through a signed, unexpired link.
+- **Put back** in the settings re-adds favourites the tidy-up removed, and keeps them out of later checks.
+- **Check now**, and the last check's results, in the settings.
+
 ## 1.1.1
 
 - Right-clicking a GIF to put it in a category no longer scrolls the list back to the top.
