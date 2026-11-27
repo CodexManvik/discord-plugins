@@ -1458,10 +1458,13 @@ module.exports = class FastFavourites {
         said.textContent = this.pruneReport ? `Last check ${this.pruneReport}` : 'Done.';
       });
     }
-    if (removedLog.length) {
-      btn(`Put back the ${removedLog.length} it removed`, async () => {
+    // what the check before 1.2 got wrong: Discord uploads judged through a link that could not answer (their records
+    // have no src). The rest it removed were really gone, and stay out unless put back one by one.
+    const mistaken = removedLog.filter((r) => attachmentPath(r.url) && !r.src).map((r) => r.url);
+    if (mistaken.length) {
+      btn(`Put back the ${mistaken.length} uploads removed by mistake`, async () => {
         said.textContent = 'Putting them back…';
-        const r = await this.restoreRemoved();
+        const r = await this.restoreRemoved(mistaken);
         said.textContent = r.reason || `Put back ${r.put} favourite${r.put === 1 ? '' : 's'}${r.failed ? `; ${r.failed} could not be` : ''}. They will not be checked again.`;
       });
     }
