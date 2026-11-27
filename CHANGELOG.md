@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- Right-clicking a GIF to put it in a category no longer scrolls the list back to the top.
+
 ## 1.1.0
 
 - Background caching no longer slows your chats: it waits until you have left Discord alone for 30 seconds, or Discord

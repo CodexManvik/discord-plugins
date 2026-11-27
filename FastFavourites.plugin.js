@@ -2,7 +2,7 @@
  * @name FastFavourites
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.1.0
+ * @version 1.1.1
  * @description Makes your favourite GIFs load fast and keeps them organised: smaller previews in the GIF picker, every favourite cached in the background so the tab opens ready, your own categories right under Search Favorites, and a tidy-up for favourites that no longer load.
  * @website https://github.com/CodexManvik/FastFavourites
  * @source https://github.com/CodexManvik/FastFavourites/blob/main/FastFavourites.plugin.js
@@ -883,7 +883,7 @@ module.exports = class FastFavourites {
     input.value = value;
     input.placeholder = 'Category name';
     chipEl.replaceChildren(input);
-    input.focus();
+    input.focus({ preventScroll: true });
     input.select();
     let finished = false;
     const finish = (keep) => {
@@ -936,9 +936,11 @@ module.exports = class FastFavourites {
     const cats = this.categories();
     const favs = this.favourites();
     const list = filterFavourites(favs, cats, v.view, v.query);
+    const same = v.drawn === `${v.view}|${v.query}`;
+    const top = same ? v.grid.scrollTop : 0;
+    v.drawn = `${v.view}|${v.query}`;
     v.tiles?.disconnect();
     v.grid.replaceChildren();
-    v.grid.scrollTop = 0;
     if (!list.length) {
       const empty = document.createElement('div');
       empty.className = 'ff-empty';
@@ -964,6 +966,7 @@ module.exports = class FastFavourites {
       v.grid.append(tile);
       v.tiles?.observe(tile);
     }
+    v.grid.scrollTop = top;
     if (v.foot) v.foot.textContent = `${list.length} shown. Click a GIF to send it here; right-click to put it in a category. ${this.progress ? `Caching in the background: ${this.progress.done} of ${this.progress.total}.` : ''}`;
   }
 
@@ -999,8 +1002,29 @@ module.exports = class FastFavourites {
     this.tileMenu(e, fav);
   }
 
+  /**
+   * Where every scrolled list around `el` is (Discord's Favorites grid, or ours), and a function that puts them back.
+   * Opening the menu, focusing its box and drawing the chips again must never move the list you were scrolling through.
+   */
+  holdScroll(el) {
+    const held = [];
+    for (let n = el?.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      if (n.scrollHeight > n.clientHeight + 1) held.push([n, n.scrollTop]);
+    }
+    const put = () => {
+      for (const [n, top] of held) if (n.isConnected && Math.abs(n.scrollTop - top) > 1) n.scrollTop = top;
+    };
+    // the page settles over a few frames (the chips are drawn again, Discord answers the focus change): put back each time
+    return () => {
+      put();
+      requestAnimationFrame(put);
+      for (const ms of [50, 150, 400]) setTimeout(put, ms);
+    };
+  }
+
   /** Right-click on a GIF: tick a category to put it in (or take it out), or make a new one with it in. Closes after either. */
   tileMenu(e, fav) {
+    const keep = this.holdScroll(e.target);
     const menu = this.openMenu(e);
     const key = keyOf(fav);
     const cats = this.categories();
@@ -1017,6 +1041,7 @@ module.exports = class FastFavourites {
         this.saveCategories(toggle(this.categories(), c.id, key));
         this.closeMenu();
         this.redrawAll();
+        keep();
       });
       label.append(box, document.createTextNode(c.name));
       menu.append(label);
@@ -1034,6 +1059,7 @@ module.exports = class FastFavourites {
       this.saveCategories(list);
       this.closeMenu();
       this.redrawAll();
+      keep();
     });
     menu.append(input);
     // dead links and the like: out of Discord's favourites altogether (two clicks, it cannot be undone here)
@@ -1054,7 +1080,18 @@ module.exports = class FastFavourites {
       }
     });
     menu.append(remove);
-    setTimeout(() => input.focus(), 0);
+    // the text box is ready to type in, without the page scrolling to show it
+    setTimeout(() => {
+      input.focus({ preventScroll: true });
+      keep();
+    }, 0);
+    // clicking a tick box or the button moves the focus too: no scrolling for that either
+    menu.addEventListener('mousedown', (ev) => {
+      if (ev.target.closest('label, button')) {
+        ev.preventDefault();
+        keep();
+      }
+    });
   }
 
   /**
