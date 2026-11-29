@@ -1,0 +1,8 @@
+---
+import { sprites, spritePaths, type SpriteName } from '../data/sprites';
+interface Props { name: SpriteName; class?: string }
+const { name, class: cls } = Astro.props;
+---
+<svg class:list={['sprite', cls]} viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+  {spritePaths(sprites[name]).map(({ shade, d }) => <path d={d} fill={`var(--s${shade})`} />)}
+</svg>

@@ -4,6 +4,8 @@
 
 ![Tests](https://github.com/CodexManvik/discord-plugins/actions/workflows/test.yml/badge.svg)
 
+**Website:** <https://codexmanvik.github.io/discord-plugins/>, with a download and a page for every plugin.
+
 | Plugin | What it does |
 | --- | --- |
 | [FastFavourites](plugins/FastFavourites) | Favourite GIFs that load fast, and an optional tidy-up of dead ones. |
@@ -25,6 +27,8 @@
 - `plugins/<Name>/`: one plugin, with its file, README, changelog and tests.
 - `shared/`: code the favourites plugins share. `npm run build` copies it into each plugin file, so every plugin stays
   one file. See [docs/CONTRACT.md](docs/CONTRACT.md) for how they work together.
+- `site/`: the website (Astro), published to GitHub Pages by `.github/workflows/pages.yml`. Run it with
+  `cd site && npm install && npm run dev`.
 - `.github/workflows/test.yml`: checks every plugin file and runs every plugin's tests on each push.
 
 Run the tests locally with `npm test`.

@@ -1,0 +1,188 @@
+---
+import Base from '../layouts/Base.astro';
+import Hud from '../components/Hud.astro';
+import Footer from '../components/Footer.astro';
+import Name from '../components/Name.astro';
+import Sprite from '../components/Sprite.astro';
+import Scene from '../components/Scene.astro';
+import Icon from '../components/Icon.astro';
+import { plugins } from '../data/plugins';
+import { href } from '../data/paths';
+
+const title = 'Better favourites for Discord';
+let n = 0;
+const words = title.split(' ').map((w) => [...w].map((c) => ({ c, i: n++ })));
+const spriteOf = (name: string) => plugins.find((p) => p.name === name)!.sprite;
+
+// The drawing of the picker: which plugin adds which part.
+const parts = [
+  { part: 'grid', plugin: 'FastFavourites', text: 'makes the GIF previews load fast' },
+  { part: 'chips', plugin: 'FavouriteCategories', text: 'adds the category chips' },
+  { part: 'videos', plugin: 'FavouriteVideos', text: 'adds the Videos tab' },
+  { part: 'pictures', plugin: 'FavouriteImages', text: 'adds the Pictures tab' },
+  { part: 'files', plugin: 'FavouriteFiles', text: 'adds the Files tab' },
+  { part: 'all', plugin: 'FavouritesBackup', text: 'copies all of it to one file' },
+  { part: 'chat', plugin: 'LocalTimestamps', text: 'works in the chat, not the picker' },
+];
+const tiles = ['star', 'picture', 'clock', 'video', 'folder', 'floppy'] as const;
+const careful = [
+  ['Your data', 'Nothing is collected or sent anywhere'],
+  ['Tidy-up of dead GIFs', 'Off until you switch it on'],
+  ['Before a GIF is removed', 'Two checks, at least 12 hours apart'],
+  ['Background caching', 'Only while you are not using Discord'],
+  ['Importing a backup', 'Adds only: nothing removed or changed'],
+  ['Tests', 'Run on every push'],
+  ['Licence', 'MIT'],
+];
+---
+<Base title="Better favourites for Discord: CodexManvik’s BetterDiscord plugins" description="Seven small BetterDiscord plugins: fast favourite GIFs, categories, favourite videos, pictures and files, backups and local timestamps. Download one and install it in a minute.">
+  <div class="screen">
+    <Hud onHome />
+    <main id="main" class="select" data-select>
+      <h1 class="title">
+        <span class="sr-only">{title}</span>
+        <span aria-hidden="true">
+          {words.map((w) => (
+            <><span class="word">{w.map(({ c, i }) => <span class="ch" style={`--i:${i}`}>{c}</span>)}</span>{' '}</>
+          ))}
+        </span>
+      </h1>
+
+      <div class="menu win">
+        <div class="menu-list">
+          <ul class="rows" data-menu aria-label="Plugins">
+            {plugins.map((p) => (
+              <li>
+                <a class="row" id={`row-${p.name}`} href={href(`plugins/${p.name}/`)} data-name={p.name}>
+                  <Sprite name={p.sprite} />
+                  <span class="row-name">{p.name}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <ul class="rows rows-inverse" data-inverse aria-hidden="true">
+            {plugins.map((p) => (
+              <li><span class="row"><Sprite name={p.sprite} /><span class="row-name">{p.name}</span></span></li>
+            ))}
+          </ul>
+          <span class="cursor" data-cursor aria-hidden="true"><Icon name="right" /></span>
+        </div>
+      </div>
+
+      <div class="panes win">
+        {plugins.map((p, i) => (
+          <article class:list={['pane', { 'is-active': i === 0 }]} data-pane={p.name}>
+            <div class="stage">
+              <Scene />
+              <span class="stage-shadow"></span>
+              <Sprite name={p.sprite} class="big-sprite" />
+            </div>
+            <div class="pane-body">
+              <h2 class="pane-name"><Name name={p.name} /></h2>
+              <p class="pane-pitch">{p.pitch} <span class="version">v{p.version}</span></p>
+              <ul class="adds">{p.adds.map((a) => <li>{a}</li>)}</ul>
+              <p class="actions">
+                <a class="btn btn-primary" data-download href={href(`download/${p.file}`)} download={p.file}><kbd aria-hidden="true">A</kbd> Download<span class="sr-only"> {p.file}</span></a>
+                <a class="btn" data-details href={href(`plugins/${p.name}/`)}><kbd aria-hidden="true">B</kbd> Details<span class="sr-only"> of {p.name}</span></a>
+              </p>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <div class="legend">
+        <p class="legend-keys">
+          <span><kbd><Icon name="up" /></kbd><kbd><Icon name="down" /></kbd> choose</span>
+          <span><kbd>A</kbd> download</span>
+          <span><kbd>B</kbd> details</span>
+        </p>
+        <p class="legend-touch">Tap a cartridge to look inside.</p>
+        <a class="legend-more" href="#together">How they fit <Icon name="down" /></a>
+      </div>
+      <p class="sr-only" role="status" data-status></p>
+    </main>
+  </div>
+
+  <div class="below">
+    <section class="win window reveal reveal-dissolve" id="together" aria-labelledby="together-h">
+      <h2 id="together-h" class="bar">How they fit together</h2>
+      <div class="window-body">
+        <p class="lead">Each plugin adds one part. Switch on only the parts you want.</p>
+        <div class="fit" data-fit>
+          <figure class="picker-figure">
+            <div class="picker" data-part="all" role="img" aria-label="Drawing of Discord’s GIF picker: a Search Favorites box, tabs for GIFs, Videos, Pictures and Files, category chips, and a grid of previews with a star on one">
+              <p class="picker-search">Search Favorites</p>
+              <p class="picker-tabs">
+                <span class="tab on">GIFs</span><span class="tab" data-part="videos">Videos</span><span class="tab" data-part="pictures">Pictures</span><span class="tab" data-part="files">Files</span>
+              </p>
+              <p class="picker-chips" data-part="chips"><span class="chip on">All</span><span class="chip">Cats</span><span class="chip">Reactions</span><span class="chip">In no category</span><span class="chip">+ New</span></p>
+              <div class="picker-grid" data-part="grid">
+                {tiles.map((t, i) => (
+                  <span class={`tile tile-${i}`}><Sprite name={t} />{i === 0 && <Sprite name="star" class="tile-star" />}</span>
+                ))}
+              </div>
+            </div>
+            <div class="chat" data-part="chat">
+              <p><b>friend</b> raid at 8pm EST <span class="badge">6:30 AM Sat</span></p>
+            </div>
+            <figcaption>A drawing, not a screenshot. The message is an example, read in India on a Friday evening in New York.</figcaption>
+          </figure>
+          <ul class="callouts">
+            {parts.map(({ part, plugin, text }) => (
+              <li>
+                <a href={href(`plugins/${plugin}/`)} data-show={part}>
+                  <Sprite name={spriteOf(plugin)} />
+                  <span><b>{plugin}</b> {text}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="install" id="install" aria-labelledby="install-h">
+      <h2 id="install-h">Install in a minute</h2>
+      <ol class="dialogs">
+        <li class="win dialog reveal reveal-slide" style="--d:0">
+          <h3>Install BetterDiscord</h3>
+          <p>Get it from <a href="https://betterdiscord.app">betterdiscord.app <Icon name="out" /></a> and run its installer.</p>
+          <Icon name="down" class="next" />
+        </li>
+        <li class="win dialog reveal reveal-slide" style="--d:1">
+          <h3>Download the file</h3>
+          <p>Choose a cartridge in the <a href="#main">menu</a> and press Download. You get one <code>.plugin.js</code> file.</p>
+          <Icon name="down" class="next" />
+        </li>
+        <li class="win dialog reveal reveal-slide" style="--d:2">
+          <h3>Switch it on</h3>
+          <p>In Discord, open <em>User Settings → Plugins → Open Plugins Folder</em>, put the file there, and switch it on.</p>
+          <Icon name="down" class="next" />
+        </li>
+      </ol>
+    </section>
+
+    <section class="win window" id="careful" aria-labelledby="careful-h">
+      <h2 id="careful-h" class="bar">Careful by design</h2>
+      <dl class="status">
+        {careful.map(([k, v]) => (
+          <div class="reveal reveal-wipe"><dt>{k}</dt><dd>{v}</dd></div>
+        ))}
+      </dl>
+    </section>
+
+    <section class="win window tos reveal reveal-slide" id="tos" aria-labelledby="tos-h">
+      <h2 id="tos-h" class="bar"><span class="lamp lamp-big" aria-hidden="true"></span>Before you install</h2>
+      <div class="window-body">
+        <p>BetterDiscord, like any client modification, is against Discord’s Terms of Service. Use these plugins at your own discretion.</p>
+        <p>This site and these plugins are not affiliated with Discord or BetterDiscord.</p>
+      </div>
+    </section>
+
+    <Footer />
+  </div>
+</Base>
+
+<script>
+  import '../scripts/menu';
+</script>

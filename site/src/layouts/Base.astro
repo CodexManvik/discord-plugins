@@ -1,0 +1,52 @@
+---
+import '@fontsource/silkscreen/latin-400.css';
+import '@fontsource/silkscreen/latin-700.css';
+import '@fontsource/pixelify-sans/latin-400.css';
+import '@fontsource/pixelify-sans/latin-700.css';
+import '../styles/global.css';
+import { ditherKeyframes } from '../data/dither';
+import { sprites, spritePaths } from '../data/sprites';
+interface Props { title: string; description: string }
+const { title, description } = Astro.props;
+const fills = { '1': '#8bac0f', '2': '#306230', '3': '#0f380f' };
+const icon = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='-2 -2 16 16' shape-rendering='crispEdges'><path fill='#9bbc0f' d='M-2-2h16v16H-2z'/>${spritePaths(sprites.star).map((p) => `<path fill='${fills[p.shade]}' d='${p.d}'/>`).join('')}</svg>`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <link rel="canonical" href={canonical} />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#9bbc0f" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f380f" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href={`data:image/svg+xml,${encodeURIComponent(icon)}`} />
+    <style is:inline set:html={ditherKeyframes()}></style>
+    <script is:inline>
+      // Power on once per visit, never for a deep link or reduced motion.
+      try {
+        if (!sessionStorage.getItem('booted') && !location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          document.documentElement.classList.add('boot');
+          // Never leave the screen covered, whatever happens to the animation.
+          setTimeout(() => document.documentElement.classList.remove('boot'), 1800);
+        }
+        sessionStorage.setItem('booted', '1');
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <slot />
+    <div class="boot-screen" aria-hidden="true"></div>
+    <script>
+      import '../scripts/reveal';
+    </script>
+  </body>
+</html>

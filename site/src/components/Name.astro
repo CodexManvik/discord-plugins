@@ -1,0 +1,6 @@
+---
+// A plugin name that may wrap between its words (FavouriteCategories), never inside one.
+interface Props { name: string }
+const parts = Astro.props.name.split(/(?<=[a-z])(?=[A-Z])/);
+---
+{parts.map((part, i) => <>{i > 0 && <wbr />}{part}</>)}

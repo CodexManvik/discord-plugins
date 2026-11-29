@@ -1,0 +1,93 @@
+---
+import Base from '../../layouts/Base.astro';
+import Hud from '../../components/Hud.astro';
+import Footer from '../../components/Footer.astro';
+import Name from '../../components/Name.astro';
+import Sprite from '../../components/Sprite.astro';
+import Scene from '../../components/Scene.astro';
+import Icon from '../../components/Icon.astro';
+import { plugins, type Plugin } from '../../data/plugins';
+import { changelog, readme } from '../../data/markdown';
+import { href } from '../../data/paths';
+
+export function getStaticPaths() {
+  return plugins.map((plugin, i) => ({
+    params: { name: plugin.name },
+    props: { plugin, previous: plugins[(i - 1 + plugins.length) % plugins.length], next: plugins[(i + 1) % plugins.length] },
+  }));
+}
+
+interface Props { plugin: Plugin; previous: Plugin; next: Plugin }
+const { plugin, previous, next } = Astro.props;
+---
+<Base title={`${plugin.name}: ${plugin.pitch}`} description={`${plugin.name} ${plugin.version}, a BetterDiscord plugin. ${plugin.pitch} ${plugin.adds.join('. ')}.`}>
+  <div class="page">
+    <Hud />
+    <div class="page-grid">
+      <nav class="rail win" aria-label="Plugins">
+        <ul>
+          {plugins.map((p) => (
+            <li><a href={href(`plugins/${p.name}/`)} aria-current={p.name === plugin.name ? 'page' : undefined}><Sprite name={p.sprite} /><span>{p.name}</span></a></li>
+          ))}
+        </ul>
+      </nav>
+      <main id="main" class="cart">
+        <header class="cart-head win">
+          <div class="stage"><Scene /><span class="stage-shadow"></span><Sprite name={plugin.sprite} class="big-sprite" /></div>
+          <div class="cart-head-body">
+            <h1><Name name={plugin.name} /></h1>
+            <p class="pane-pitch">{plugin.pitch} <span class="version">v{plugin.version}</span></p>
+            <p class="actions">
+              <a class="btn btn-primary" data-download href={href(`download/${plugin.file}`)} download={plugin.file}><kbd aria-hidden="true">A</kbd> Download</a>
+              <a class="btn" data-menu-link href={href(`#${plugin.name}`)}><kbd aria-hidden="true">B</kbd> Menu</a>
+            </p>
+            <p class="file-note"><Name name={plugin.name} /><wbr />.plugin.js, {plugin.size} KB. <a href="#install-steps">Install in three steps</a>.</p>
+          </div>
+        </header>
+
+        <section class="win window" id="install-steps" aria-labelledby="install-h">
+          <h2 id="install-h" class="bar">Install in three steps</h2>
+          <ol class="steps window-body">
+            <li>Install <a href="https://betterdiscord.app">BetterDiscord <Icon name="out" /></a>.</li>
+            <li><a href={href(`download/${plugin.file}`)} download={plugin.file}>Download <Name name={plugin.name} /><wbr />.plugin.js</a>.</li>
+            <li>In Discord, open <em>User Settings → Plugins → Open Plugins Folder</em>, put the file there, and switch it on.</li>
+          </ol>
+        </section>
+
+        <article class="win prose readme" set:html={readme(plugin)} />
+
+        <section class="win window" aria-labelledby="changes-h">
+          <h2 id="changes-h" class="bar">Changelog</h2>
+          <div class="prose changes window-body" set:html={changelog(plugin)} />
+        </section>
+
+        <nav class="pager" aria-label="Previous and next plugin">
+          <a class="win" data-previous href={href(`plugins/${previous.name}/`)} rel="prev"><Icon name="left" /><Sprite name={previous.sprite} /><span>{previous.name}</span></a>
+          <a class="win pager-next" data-next href={href(`plugins/${next.name}/`)} rel="next"><span>{next.name}</span><Sprite name={next.sprite} /><Icon name="right" /></a>
+        </nav>
+        <p class="page-keys"><span><kbd>A</kbd> download</span> <span><kbd>B</kbd> menu</span> <span><kbd><Icon name="left" /></kbd><kbd><Icon name="right" /></kbd> change cartridge</span></p>
+        <Footer />
+      </main>
+    </div>
+  </div>
+</Base>
+
+<script>
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented) return;
+    // A focused table or code block keeps its own arrow keys.
+    if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable], .table-scroll, pre')) return;
+    const actions: Record<string, string> = { a: '[data-download]', b: '[data-menu-link]', escape: '[data-menu-link]', arrowleft: '[data-previous]', arrowright: '[data-next]' };
+    const action = actions[e.key.toLowerCase()];
+    if (!action) return;
+    e.preventDefault();
+    document.querySelector<HTMLAnchorElement>(action)?.click();
+  });
+  const button = document.querySelector<HTMLElement>('[data-download]')!;
+  button.addEventListener('click', () => {
+    button.classList.remove('pressed');
+    void button.offsetWidth;
+    button.classList.add('pressed');
+    button.addEventListener('animationend', () => button.classList.remove('pressed'), { once: true });
+  });
+</script>

@@ -1,0 +1,9 @@
+---
+import Icon from './Icon.astro';
+import { REPO } from '../data/paths';
+---
+<footer class="footer">
+  <p>Made by CodexManvik. <a href={`${REPO}/blob/main/LICENSE`}>MIT licence</a>.</p>
+  <p><a href={REPO}>Source on GitHub <Icon name="out" /></a></p>
+  <p><a href={`${REPO}/issues`}>Report a problem <Icon name="out" /></a></p>
+</footer>

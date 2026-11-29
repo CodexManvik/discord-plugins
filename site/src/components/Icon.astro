@@ -1,0 +1,14 @@
+---
+// Small pixel glyphs, drawn in currentColor.
+const glyphs = {
+  right: { box: '0 0 4 7', d: 'M0 0h1v1h1v1h1v1h1v1H3v1H2v1H1v1H0z' },
+  left: { box: '0 0 4 7', d: 'M4 0H3v1H2v1H1v1H0v1h1v1h1v1h1v1h1z' },
+  down: { box: '0 0 7 4', d: 'M0 0h7v1H6v1H5v1H4v1H3V3H2V2H1V1H0z' },
+  up: { box: '0 0 7 4', d: 'M3 0h1v1h1v1h1v1h1v1H0V3h1V2h1V1h1z' },
+  out: { box: '0 0 7 7', d: 'M2 0h5v5H6V2H5v1H4v1H3v1H2v1H1v1H0V6h1V5h1V4h1V3h1V2h1V1H2z' },
+};
+interface Props { name: keyof typeof glyphs; class?: string }
+const { name, class: cls } = Astro.props;
+const g = glyphs[name];
+---
+<svg class:list={['icon', `icon-${name}`, cls]} viewBox={g.box} shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d={g.d} fill="currentColor" /></svg>
