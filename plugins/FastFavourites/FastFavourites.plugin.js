@@ -4,8 +4,8 @@
  * @authorLink https://github.com/CodexManvik
  * @version 1.3.2
  * @description Makes your favourite GIFs load fast and keeps them organised, and lets you favourite videos and pictures too: smaller previews, everything cached in the background so it opens ready, your own categories right under Search Favorites, and a tidy-up for favourites that no longer load.
- * @website https://github.com/CodexManvik/FastFavourites
- * @source https://github.com/CodexManvik/FastFavourites/blob/main/FastFavourites.plugin.js
+ * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/FastFavourites
+ * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/FastFavourites/FastFavourites.plugin.js
  */
 
 /*

@@ -3,7 +3,7 @@
 A [BetterDiscord](https://betterdiscord.app) plugin that makes your favourite GIFs load fast and keeps them organised,
 and lets you favourite videos and pictures too.
 
-![Tests](https://github.com/CodexManvik/FastFavourites/actions/workflows/test.yml/badge.svg)
+![Tests](https://github.com/CodexManvik/discord-plugins/actions/workflows/test.yml/badge.svg)
 
 <!-- screenshots: see docs/SCREENSHOTS.md for the list to capture -->
 
@@ -36,7 +36,7 @@ and lets you favourite videos and pictures too.
 ## Install
 
 1. Install [BetterDiscord](https://betterdiscord.app).
-2. Download [`FastFavourites.plugin.js`](https://github.com/CodexManvik/FastFavourites/releases/latest).
+2. Download [`FastFavourites.plugin.js`](https://github.com/CodexManvik/discord-plugins/releases).
 3. In Discord, open *User Settings → Plugins → Open Plugins Folder*, put the file there, and switch it on.
 
 ## Settings
