@@ -6,7 +6,13 @@
 
 | Plugin | What it does |
 | --- | --- |
-| [FastFavourites](plugins/FastFavourites) | Favourite GIFs that load fast and stay organised, plus favourite videos and pictures, each with their own categories. |
+| [FastFavourites](plugins/FastFavourites) | Favourite GIFs that load fast, and an optional tidy-up of dead ones. |
+| [FavouriteCategories](plugins/FavouriteCategories) | Your own categories for favourites, with chips in the GIF picker and a bigger view. |
+| [FavouriteVideos](plugins/FavouriteVideos) | Favourite videos like GIFs, in a Videos tab. |
+| [FavouriteImages](plugins/FavouriteImages) | Favourite pictures like GIFs, in a Pictures tab. |
+| [FavouriteFiles](plugins/FavouriteFiles) | Favourite files and sound clips, in a Files tab. |
+| [FavouritesBackup](plugins/FavouritesBackup) | Weekly and on-demand backups of all your favourites and categories. |
+| [LocalTimestamps](plugins/LocalTimestamps) | Times written in messages ("8pm EST") shown in your own time zone. |
 
 ## Install a plugin
 
@@ -17,6 +23,8 @@
 ## Layout
 
 - `plugins/<Name>/`: one plugin, with its file, README, changelog and tests.
+- `shared/`: code the favourites plugins share. `npm run build` copies it into each plugin file, so every plugin stays
+  one file. See [docs/CONTRACT.md](docs/CONTRACT.md) for how they work together.
 - `.github/workflows/test.yml`: checks every plugin file and runs every plugin's tests on each push.
 
 Run the tests locally with `npm test`.

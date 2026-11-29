@@ -5,7 +5,8 @@
   "author": "CodexManvik",
   "license": "MIT",
   "scripts": {
-    "check": "node -e \"const fs=require('fs');const {execFileSync}=require('child_process');for(const d of fs.readdirSync('plugins')){for(const f of fs.readdirSync('plugins/'+d).filter(n=>n.endsWith('.plugin.js'))){execFileSync(process.execPath,['--check','plugins/'+d+'/'+f],{stdio:'inherit'});console.log('ok',f)}}\"",
-    "test": "node --test"
+    "check": "node scripts/build.js --check && node -e \"const fs=require('fs');const {execFileSync}=require('child_process');for(const d of fs.readdirSync('plugins')){for(const f of fs.readdirSync('plugins/'+d).filter(n=>n.endsWith('.plugin.js'))){execFileSync(process.execPath,['--check','plugins/'+d+'/'+f],{stdio:'inherit'});console.log('ok',f)}}\"",
+    "test": "node --test",
+    "build": "node scripts/build.js"
   }
 }

@@ -1,7 +1,6 @@
 # FastFavourites
 
-A [BetterDiscord](https://betterdiscord.app) plugin that makes your favourite GIFs load fast and keeps them organised,
-and lets you favourite videos and pictures too.
+A [BetterDiscord](https://betterdiscord.app) plugin that makes your favourite GIFs load fast and keeps the list tidy.
 
 ![Tests](https://github.com/CodexManvik/discord-plugins/actions/workflows/test.yml/badge.svg)
 
@@ -13,25 +12,31 @@ and lets you favourite videos and pictures too.
   Favorites tab loads dozens at once. FastFavourites asks for each one at the size it is actually shown, in its own shape.
   That is about a fifth of the data.
 - **Ready before you open it.** Discord renews the links to uploaded GIFs about once a day, and a renewed link misses
-  Discord's cache. A few seconds after Discord starts, the plugin quietly loads the previews whose links changed, one at a
-  time. A single timer then waits for the next link to expire, so only what was renewed is loaded again.
-- **Your own categories.** Chips appear right under *Search Favorites*:
-  - **All** is Discord's own grid.
-  - **A category** shows only its GIFs, in the same place, and *Search Favorites* filters it too.
-  - **Right-click** any favourite to tick its categories, or to make a new one with it in.
-  - **Right-click a chip** to rename or delete it.
-  - **Ctrl+Alt+G**, or the ⤢ chip, opens a bigger view for sorting a lot at once.
-- **Videos and pictures too.** Point at any video or picture in a chat and click the ☆ in its corner to save it.
-  - Under *Favorites* in the GIF picker, a **GIFs | Videos | Pictures** switch shows each with its own categories.
-  - Click one to send it. A Discord link that has run out is renewed first.
-  - Their previews are cached in the background, like your GIFs.
-  - GIFs keep Discord's own star.
+  Discord's cache. The plugin quietly loads the previews whose links changed, one at a time.
+  - It only does this while you are not using Discord, so chats never slow down.
+  - Its pace follows your connection: *fast*, *normal* or *slow*, measured or chosen in the settings.
 - **Tidy-up.** Right-click a favourite to remove it from your favourites. There is also an optional setting, off by
   default, that removes favourites whose link no longer works. It is careful about it:
   - A GIF is only removed after two checks at least 12 hours apart both find it gone.
+  - Discord uploads are only checked through a fresh, signed link.
   - Unclear answers, such as no connection or rate limits, never count against a GIF.
   - A check where more than half look gone changes nothing.
-  - Removed links are listed in the settings, so you can add one back.
+  - Removed links are listed in the settings, with *Put back*.
+
+## The rest of the family
+
+Since 2.0, the extras are their own plugins, so you switch on only what you want:
+
+| Plugin | What it adds |
+| --- | --- |
+| [FavouriteCategories](../FavouriteCategories) | Categories, chips and the bigger view (Ctrl+Alt+G). |
+| [FavouriteVideos](../FavouriteVideos) | Favourite videos, in a Videos tab. |
+| [FavouriteImages](../FavouriteImages) | Favourite pictures, in a Pictures tab. |
+| [FavouriteFiles](../FavouriteFiles) | Favourite files and sound clips, in a Files tab. |
+| [FavouritesBackup](../FavouritesBackup) | Backups of all of it. |
+
+Coming from 1.x? Install the ones you used. Your categories and saved pictures move across on their own the first
+time each one starts.
 
 ## Install
 
@@ -53,10 +58,10 @@ run is due.
 Nothing is collected or sent anywhere. The plugin makes three kinds of request:
 
 - the same preview requests Discord's picker would make;
-- the GIFs you choose to send;
+- Discord's own link-renewal request, for uploads whose link has run out;
 - if you switch on the tidy-up, a header-only check of each favourite's own link, once a day.
 
-Your categories are stored in the plugin's own settings file. Your favourites are only changed when you remove one, or
+Its settings stay in the plugin's own settings file. Your favourites are only changed when you remove one, or
 when you have switched on the tidy-up.
 
 ## How it works

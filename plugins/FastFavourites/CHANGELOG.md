@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0
+
+- FastFavourites is now about speed and tidiness only. Categories, videos, pictures and files are separate plugins:
+  FavouriteCategories, FavouriteVideos, FavouriteImages and FavouriteFiles. Each one brings your 1.x data across.
+- Caching waits until you are not using Discord, at a pace that follows your connection.
+- The tidy-up only checks Discord uploads through a fresh, signed link. An unsigned link answers "not found" even when
+  the file is there. *Put back* restores anything removed by mistake.
+
 ## 1.3.2
 
 - The star on videos and pictures is Discord's own GIF star, so it looks and behaves exactly like the one on GIFs.
