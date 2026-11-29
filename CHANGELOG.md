@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.2
+
+- The star on videos and pictures is Discord's own GIF star, so it looks and behaves exactly like the one on GIFs.
+
+## 1.3.1
+
+- The star on videos and pictures now sits in each one's top-left corner and shows when you point at it. Before, it
+  could be missing on pictures or in the wrong place on videos.
+
+## 1.3.0
+
+- Favourite videos and pictures: a ☆ on any video or picture in a chat saves it.
+- A **GIFs | Videos | Pictures** switch under *Favorites* in the GIF picker. Each kind has its own categories, search,
+  sending, previews and background caching.
+- Discord links are renewed with whichever of Discord's request helpers really answers. *Put back* uses this too.
+
 ## 1.2.0
 
 - Fixed: the tidy-up could remove Discord uploads that still worked. An upload whose link has no signature answers

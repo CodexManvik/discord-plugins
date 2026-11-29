@@ -113,3 +113,32 @@ test('a removed favourite is put back as it was, or with a fresh link and its re
   assert.deepEqual(P.restoreEntry(old, fresh, [480, 270]), { url: old.url, src: fresh, width: 480, height: 270, format: 1 });
   assert.deepEqual(P.restoreEntry(old), { url: old.url, src: old.url, width: 320, height: 320, format: 1 }, 'nothing better known');
 });
+
+test('a video or picture seen in a chat keeps its original link: the upload itself, or the address behind Discord\'s image proxy', () => {
+  const sig = `ex=${hex(Date.now() + HOUR)}&is=a&hm=b`;
+  assert.equal(P.originalOf(`https://media.discordapp.net/attachments/1/2/pic.png?${sig}&width=400&height=300&format=webp`), `https://cdn.discordapp.com/attachments/1/2/pic.png?${sig}`);
+  assert.equal(P.originalOf('https://images-ext-1.discordapp.net/external/AbC123/https/example.com/a/b.jpg'), 'https://example.com/a/b.jpg');
+  assert.equal(P.originalOf('https://images-ext-1.discordapp.net/external/AbC123/%3Fwidth%3D620/https/example.com/c.png'), 'https://example.com/c.png?width=620');
+  assert.equal(P.originalOf('https://example.com/x.mp4'), 'https://example.com/x.mp4');
+});
+
+test('a looping silent video is a GIF (Discord\'s own star saves those); other videos and still pictures can be starred', () => {
+  assert.equal(P.mediaKind({ tag: 'VIDEO', src: 'https://cdn.discordapp.com/attachments/1/2/clip.mp4', loop: false, autoplay: false }), 'videos');
+  assert.equal(P.mediaKind({ tag: 'VIDEO', src: 'https://media.tenor.com/x.mp4', loop: true, autoplay: true }), '');
+  assert.equal(P.mediaKind({ tag: 'IMG', src: 'https://media.discordapp.net/attachments/1/2/pic.png?width=1' }), 'pictures');
+  assert.equal(P.mediaKind({ tag: 'IMG', src: 'https://media.discordapp.net/attachments/1/2/funny.gif' }), '');
+  assert.equal(P.mediaKind({ tag: 'IMG', src: 'not a link' }), '');
+});
+
+test('a saved video or picture gets a still from Discord\'s media server, in its own shape when known', () => {
+  const sig = `ex=${hex(Date.now() + HOUR)}&is=a&hm=b`;
+  const still = new URL(P.thumbLink(`https://cdn.discordapp.com/attachments/1/2/clip.mp4?${sig}`, 320, [1920, 1080]));
+  assert.equal(still.hostname, 'media.discordapp.net');
+  assert.equal(still.searchParams.get('format'), 'webp');
+  assert.equal(still.searchParams.get('width'), '320');
+  assert.equal(still.searchParams.get('height'), '180');
+  assert.equal(new URL(P.thumbLink(`https://cdn.discordapp.com/attachments/1/2/clip.mp4?${sig}`, 320, null)).searchParams.get('height'), '320', 'shape unknown: square');
+  assert.equal(P.thumbLink('https://cdn.discordapp.com/attachments/1/2/clip.mp4', 320, null), '', 'no signature: no still to ask for');
+  const item = P.asItem({ url: 'https://x/y.mp4', name: 'clip', label: 'Funny one', addedAt: 5 }, 'videos');
+  assert.deepEqual([item.name, item.order, item.video, item.kind], ['Funny one', 5, true, 'videos']);
+});

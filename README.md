@@ -1,6 +1,7 @@
 # FastFavourites
 
-A [BetterDiscord](https://betterdiscord.app) plugin that makes your favourite GIFs load fast and keeps them organised.
+A [BetterDiscord](https://betterdiscord.app) plugin that makes your favourite GIFs load fast and keeps them organised,
+and lets you favourite videos and pictures too.
 
 ![Tests](https://github.com/CodexManvik/FastFavourites/actions/workflows/test.yml/badge.svg)
 
@@ -20,6 +21,11 @@ A [BetterDiscord](https://betterdiscord.app) plugin that makes your favourite GI
   - **Right-click** any favourite to tick its categories, or to make a new one with it in.
   - **Right-click a chip** to rename or delete it.
   - **Ctrl+Alt+G**, or the ⤢ chip, opens a bigger view for sorting a lot at once.
+- **Videos and pictures too.** Point at any video or picture in a chat and click the ☆ in its corner to save it.
+  - Under *Favorites* in the GIF picker, a **GIFs | Videos | Pictures** switch shows each with its own categories.
+  - Click one to send it. A Discord link that has run out is renewed first.
+  - Their previews are cached in the background, like your GIFs.
+  - GIFs keep Discord's own star.
 - **Tidy-up.** Right-click a favourite to remove it from your favourites. There is also an optional setting, off by
   default, that removes favourites whose link no longer works. It is careful about it:
   - A GIF is only removed after two checks at least 12 hours apart both find it gone.
