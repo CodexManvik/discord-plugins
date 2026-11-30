@@ -306,7 +306,7 @@ module.exports = class ReadItAll {
   }
 
   start() {
-    BdApi.DOM.addStyle(this.meta.name, '.ra-button.cm-rail-btn{padding:0;font:700 9px/1 var(--font-primary,sans-serif);letter-spacing:-.2px;text-align:center;white-space:nowrap}.ra-button{background:var(--background-secondary,#2b2d31);color:var(--text-normal,#dbdee1)}.ra-button:hover{background:var(--brand-500,#5865f2);color:#fff}');
+    BdApi.DOM.addStyle(this.meta.name, '.ra-button.cm-rail-btn{height:22px!important;border-radius:8px;padding:0;font:700 9px/1 var(--font-primary,sans-serif);letter-spacing:-.2px;text-align:center;white-space:nowrap}.ra-button{background:var(--background-secondary,#2b2d31);color:var(--text-normal,#dbdee1)}.ra-button:hover{background:var(--brand-500,#5865f2);color:#fff}');
     this.place();
     this.timer = setInterval(() => this.place(), 2000);
   }
