@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- Its "Works with" list includes HomeBase and ScreenshotMode.
+
 ## 1.1.0
 
 - Its settings list the other plugins it works with.

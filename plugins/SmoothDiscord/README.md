@@ -4,7 +4,8 @@ A [BetterDiscord](https://betterdiscord.app) plugin. Soft animations.
 
 ## What it does
 
-- Menus, pop-ups and new messages ease in.
+- Menus and pop-ups spring from where you clicked, and buttons give when pressed.
+- Only a message that has really just been written slides in: scrolling back or changing channel moves nothing.
 - Nothing moves when your system is set to reduce motion.
 
 ## Install

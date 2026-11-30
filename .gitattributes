@@ -1,0 +1,2 @@
+# HomeBase fingerprints the plugin files, so they keep plain line ends
+*.plugin.js text eol=lf

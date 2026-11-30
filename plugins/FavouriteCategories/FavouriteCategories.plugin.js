@@ -2,7 +2,7 @@
  * @name FavouriteCategories
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.1.0
+ * @version 1.1.1
  * @description Your own categories for favourite GIFs (and for videos, pictures and files when FavouriteVideos, FavouriteImages or FavouriteFiles are on): chips under Search Favorites in the GIF picker, and a right-click menu to sort them.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/FavouriteCategories
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/FavouriteCategories/FavouriteCategories.plugin.js
@@ -927,6 +927,7 @@ class FxBase {
 
 const FAMILY_SITE = 'https://codexmanvik.github.io/discord-plugins/';
 const FAMILY = [
+  ['HomeBase', 'install and manage all of these'],
   ['FastFavourites', 'favourite GIFs load fast'],
   ['FavouriteCategories', 'categories, and packs you can share'],
   ['FavouriteVideos', 'favourite videos'],
@@ -936,13 +937,14 @@ const FAMILY = [
   ['FavouritesBackup', 'backups of all of it'],
   ['ReplyReminder', 'DMs you have not answered'],
   ['LocalTimestamps', 'times in your own zone'],
-  ['MediaViewer', 'pictures, avatars and banners at full size'],
-  ['PlayerControls', 'speed, loop and pop-out for videos'],
-  ['FolderPictures', 'send pictures from a folder'],
-  ['ReadItAll', 'mark everything as read'],
-  ['NoTelemetry', 'stop usage tracking'],
-  ['HideLockedEmojis', 'hide what you cannot send'],
-  ['SmoothDiscord', 'soft animations']
+  ['MediaViewer', 'pictures, avatars and banners at full size', 'tools'],
+  ['PlayerControls', 'speed, loop and pop-out for videos', 'tools'],
+  ['FolderPictures', 'send pictures from a folder', 'tools'],
+  ['ReadItAll', 'mark everything as read', 'tools'],
+  ['NoTelemetry', 'stop usage tracking', 'tools'],
+  ['HideLockedEmojis', 'hide what you cannot send', 'tools'],
+  ['SmoothDiscord', 'soft animations', 'tools'],
+  ['ScreenshotMode', 'blur who is who before sharing', 'tools']
 ];
 
 /** Adds "Works with" to a settings panel and returns the panel. */
@@ -955,7 +957,7 @@ function addFamily(box, self) {
   head.style.cssText = 'margin: 18px 0 6px; font-size: 14px';
   const list = document.createElement('ul');
   list.style.cssText = 'margin: 0; padding: 0; list-style: none';
-  for (const [name, what] of FAMILY) {
+  for (const [name, what] of FAMILY) { // the third field, if any, is HomeBase's group
     if (name === self) continue;
     const li = document.createElement('li');
     const a = document.createElement('a');

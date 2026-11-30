@@ -31,5 +31,26 @@ for (const dir of fs.readdirSync(path.join(root, 'plugins'))) {
     else fs.writeFileSync(full, next);
   }
 }
+// HomeBase's catalogue: each other plugin's version and fingerprint, so it installs only the very files made here.
+{
+  const crypto = require('crypto');
+  const home = path.join(root, 'plugins', 'HomeBase', 'HomeBase.plugin.js');
+  const family = fs.readFileSync(path.join(root, 'shared', 'family.js'), 'utf8');
+  const entries = [...family.matchAll(/^  \['(\w+)', '([^']*)'(?:, '(\w+)')?\]/gm)]
+    .filter(([, name]) => name !== 'HomeBase')
+    .map(([, name, what, group]) => {
+      const source = fs.readFileSync(path.join(root, 'plugins', name, `${name}.plugin.js`), 'utf8').replace(/\r\n/g, '\n');
+      const version = /@version\s+(\S+)/.exec(source)[1];
+      const sha256 = crypto.createHash('sha256').update(source, 'utf8').digest('hex');
+      return `  { name: '${name}', version: '${version}', group: '${group || 'favourites'}', what: '${what}', sha256: '${sha256}' }`;
+    });
+  const text = fs.readFileSync(home, 'utf8').replace(/\r\n/g, '\n');
+  const next = text.replace(/(\/\* @catalogue \*\/\n)[\s\S]*?(\/\* @end catalogue \*\/)/, (m, a, b) => `${a}const CATALOGUE = [\n${entries.join(',\n')}\n];\n${b}`);
+  if (next !== text) {
+    stale += 1;
+    if (check) console.error('out of date: the HomeBase catalogue (run npm run build)');
+    else fs.writeFileSync(home, next);
+  }
+}
 console.log(`${built} plugin(s) use shared code${stale ? `, ${stale} ${check ? 'out of date' : 'rebuilt'}` : ', all up to date'}`);
 if (check && stale) process.exit(1);

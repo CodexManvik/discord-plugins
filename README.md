@@ -33,6 +33,9 @@ images and files.
 | [HideLockedEmojis](plugins/HideLockedEmojis) | Only see what you can send. |
 | [SmoothDiscord](plugins/SmoothDiscord) | Soft animations. |
 
+**One file for all of it:** [HomeBase](plugins/HomeBase) installs, updates and switches the rest. [ScreenshotMode](plugins/ScreenshotMode)
+blurs who is who before you share a chat.
+
 ## Install a plugin
 
 1. Install [BetterDiscord](https://betterdiscord.app).

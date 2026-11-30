@@ -30,7 +30,7 @@ No globals: `CustomEvent`s on `document`, each with `from` in its detail.
 - `fx:menu` `{ kind, item, menu }`: a right-click menu is open; plugins add their items.
 
 Plugins read each other's data with `BdApi.Data.load`. FavouritesBackup and share packs also write other plugins' lists,
-only adding, and then fire `fx:items`.
+only adding, and then fire `fx:items`. HomeBase writes FastFavourites' `speedProfile`.
 
 The picker row is `.fx-row`, made by whichever plugin gets there first; each plugin marks its parts `data-by="<name>"`.
 
@@ -44,5 +44,7 @@ only ever set as text. A change to the shape raises `format`.
 
 - Shared code lives in `shared/` and `npm run build` copies it into each plugin, so every plugin stays one file.
 - A new plugin goes in `FAMILY` (`shared/family.js`) and `site/src/data/plugins.ts`.
-- Nothing downloads, installs or updates itself. Nothing is sent as a message except the item you click.
+- Any change to a plugin file needs a new `@version` (a test checks it): HomeBase carries each file's fingerprint, and
+  cannot update itself.
+- Nothing downloads, installs or updates without a click. Nothing is sent as a message except the item you click.
 - Stopping a plugin removes every DOM change, listener, timer and style.
