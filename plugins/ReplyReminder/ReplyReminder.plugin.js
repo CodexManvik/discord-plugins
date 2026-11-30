@@ -132,6 +132,15 @@ module.exports = class ReplyReminder {
     try { return BdApi.Webpack.getStore(name); } catch { return null; }
   }
 
+  /** Discord's dispatcher, which every new message goes through: by its own methods first, then the stores' field. */
+  findDispatcher() {
+    const fits = (d) => d && typeof d.subscribe === 'function' && typeof d.unsubscribe === 'function' && typeof d.dispatch === 'function';
+    let found = null;
+    try { found = BdApi.Webpack.getByKeys?.('dispatch', 'subscribe', 'register'); } catch { /* the field below */ }
+    if (!fits(found)) found = this.store('UserStore')?._dispatcher;
+    return fits(found) ? found : null;
+  }
+
   /** A one-to-one conversation with a person (not a group, a server channel or a bot). */
   person(channelId) {
     const channel = this.store('ChannelStore')?.getChannel?.(channelId);
@@ -212,8 +221,8 @@ module.exports = class ReplyReminder {
       if (e?.optimistic || !e?.message) return;
       this.note(e.channelId || e.message.channel_id, e.message);
     };
-    this.dispatcher = this.store('UserStore')?._dispatcher;
-    this.dispatcher?.subscribe?.('MESSAGE_CREATE', this.onMessage);
+    this.dispatcher = this.findDispatcher();
+    this.dispatcher?.subscribe('MESSAGE_CREATE', this.onMessage);
     this.tick();
     this.timer = setInterval(() => this.tick(), 3000);
   }
@@ -247,6 +256,7 @@ module.exports = class ReplyReminder {
     });
     label.append(pick);
     const list = waiting(this.state || this.load('state', {}), Date.now(), this.wait());
+    p(`Listening for new messages: ${this.dispatcher ? 'yes' : 'no (only conversations Discord has loaded are marked)'}.`);
     p(list.length ? `Waiting for you: ${list.slice(0, 20).map((c) => `${this.person(c.channel)?.name || 'someone'} (${ago(Date.now() - c.at)})`).join(', ')}.` : 'Nobody is waiting for you.');
     return addFamily(box, this.meta.name);
   }
