@@ -250,7 +250,7 @@ const CATALOGUE = [
   { name: 'MediaViewer', version: '1.0.1', group: 'tools', what: 'pictures, avatars and banners at full size', sha256: 'e0071dbe6539da2480c2425a6fde359111826f3d6aa4458d7bce14ee52162c98' },
   { name: 'PlayerControls', version: '1.1.0', group: 'tools', what: 'speed, loop and pop-out for videos', sha256: 'a1af871051334d3c46e6f989ff6224f0ecc0d263197d4346adfda7fc2816417f' },
   { name: 'FolderPictures', version: '1.0.1', group: 'tools', what: 'send pictures from a folder', sha256: 'bbfc83fa3827eb8f6990556a7693fa08a14315c518d4a54bc5bd01c35b1e9343' },
-  { name: 'ReadItAll', version: '1.1.0', group: 'tools', what: 'mark everything as read', sha256: '757f9a2bb7908182c6ad99ed71cde4f2a7fa65340544ed74a0a9eb61e7d97a7a' },
+  { name: 'ReadItAll', version: '1.1.0', group: 'tools', what: 'mark everything as read', sha256: '25e580af5a7b2dc3eea1222858c4641a217a35648140c30610eb670f1487847e' },
   { name: 'NoTelemetry', version: '1.0.1', group: 'tools', what: 'stop usage tracking', sha256: 'ecc8f6a10ecf07298264f28e3d3c0b2b028de457a5c01574e30ae672847db6b0' },
   { name: 'HideLockedEmojis', version: '1.0.1', group: 'tools', what: 'hide what you cannot send', sha256: '36c56843f4eac01ba21035257771737b86be55788594e076ef2d33c40976c810' },
   { name: 'SmoothDiscord', version: '1.1.0', group: 'tools', what: 'soft animations', sha256: '819a814a1360fe6aa056daf6baee6892c4ba51dfe94999fcaff6a4c9e308da4e' },
