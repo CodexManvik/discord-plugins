@@ -2,7 +2,7 @@
  * @name HomeBase
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.0.1
+ * @version 1.0.2
  * @description One screen for all of CodexManvik’s plugins: install the ones you want with a click, switch them on and off, update them, and get a setup suggested for your PC.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/HomeBase
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/HomeBase/HomeBase.plugin.js
@@ -224,7 +224,7 @@ const CATALOGUE = [
   { name: 'ReplyReminder', version: '1.0.1', group: 'favourites', what: 'DMs you have not answered', sha256: 'c7890561837277648e2f78d635c1937689b97c4961f85bfa1edae98f0f346ee7' },
   { name: 'LocalTimestamps', version: '1.1.1', group: 'favourites', what: 'times in your own zone', sha256: '34e95e5902ae81bcd9c95894e4acd75fcbb18061703007cf8089b36ab246cd39' },
   { name: 'MediaViewer', version: '1.0.1', group: 'tools', what: 'pictures, avatars and banners at full size', sha256: 'e0071dbe6539da2480c2425a6fde359111826f3d6aa4458d7bce14ee52162c98' },
-  { name: 'PlayerControls', version: '1.0.1', group: 'tools', what: 'speed, loop and pop-out for videos', sha256: 'eaa13a99525fe61e3281784e688d342224e32dfe9c4d10c4f8ee49f4b34fedfb' },
+  { name: 'PlayerControls', version: '1.1.0', group: 'tools', what: 'speed, loop and pop-out for videos', sha256: 'a1af871051334d3c46e6f989ff6224f0ecc0d263197d4346adfda7fc2816417f' },
   { name: 'FolderPictures', version: '1.0.1', group: 'tools', what: 'send pictures from a folder', sha256: 'bbfc83fa3827eb8f6990556a7693fa08a14315c518d4a54bc5bd01c35b1e9343' },
   { name: 'ReadItAll', version: '1.1.0', group: 'tools', what: 'mark everything as read', sha256: '1735d241260db2265fba8ba17b23acfebc38dee5c44910604c0789c2f0fb493d' },
   { name: 'NoTelemetry', version: '1.0.1', group: 'tools', what: 'stop usage tracking', sha256: 'ecc8f6a10ecf07298264f28e3d3c0b2b028de457a5c01574e30ae672847db6b0' },

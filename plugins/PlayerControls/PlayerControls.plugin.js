@@ -2,15 +2,15 @@
  * @name PlayerControls
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.0.1
+ * @version 1.1.0
  * @description Speed, loop and pop-out buttons on videos and audio in chats, and a volume that stays where you left it.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/PlayerControls
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/PlayerControls/PlayerControls.plugin.js
  */
 
 /*
- * A small bar on every video and audio clip in a chat: playback speed, loop, and picture-in-picture for videos. The
- * volume you set is kept for the next one.
+ * Speed, loop and picture-in-picture buttons inside each video in a chat: they show at the top when you point at it.
+ * Audio clips have them underneath. The volume you set is kept for the next one.
  *
  * This is a client modification: Discord's terms do not allow those, so use it at your own discretion.
  */
@@ -199,54 +199,88 @@ module.exports = class PlayerControls {
   decorate() {
     for (const media of document.querySelectorAll('[id^="message-accessories-"] video, [id^="message-accessories-"] audio')) {
       // looping, silent, self-playing videos are GIFs: nothing to control
-      if (media.dataset.pc || (media.tagName === 'VIDEO' && media.loop && media.autoplay)) continue;
-      const holder = media.closest('[id^="message-accessories-"]');
-      media.dataset.pc = '1';
-      const volume = this.load('volume', null);
-      if (typeof volume === 'number' && volume >= 0 && volume <= 1) media.volume = volume;
-      const onVolume = () => this.save('volume', media.volume);
-      const onPlay = () => { media.playbackRate = Number(media.dataset.pcSpeed || 1); };
-      media.addEventListener('volumechange', onVolume);
-      media.addEventListener('play', onPlay);
-      this.undo.push(() => {
-        media.removeEventListener('volumechange', onVolume);
-        media.removeEventListener('play', onPlay);
-        delete media.dataset.pc;
-        delete media.dataset.pcSpeed;
-        media.playbackRate = 1;
-      });
-      const bar = document.createElement('div');
-      bar.className = 'pc-bar';
-      const button = (text, title, run) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = text;
-        b.title = title;
-        b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); run(b); });
-        bar.append(b);
-      };
-      button('1×', 'Playback speed', (b) => {
-        const speed = nextSpeed(Number(media.dataset.pcSpeed || 1));
-        media.dataset.pcSpeed = String(speed);
-        media.playbackRate = speed;
-        b.textContent = `${speed}×`;
-      });
-      button('Loop', 'Play it again and again', (b) => {
-        media.loop = !media.loop;
-        b.classList.toggle('on', media.loop);
-      });
-      if (media.tagName === 'VIDEO' && document.pictureInPictureEnabled) {
-        button('Pop out', 'Keep watching in a floating window', () => { media.requestPictureInPicture().catch(() => {}); });
-      }
-      holder.append(bar);
+      if (media.tagName === 'VIDEO' && media.loop && media.autoplay) continue;
+      if (!media.dataset.pc) this.attach(media);
+      // Discord redraws its player now and then: the bar goes back if it was dropped
+      this.show(media);
     }
+  }
+
+  attach(media) {
+    media.dataset.pc = '1';
+    const volume = this.load('volume', null);
+    if (typeof volume === 'number' && volume >= 0 && volume <= 1) media.volume = volume;
+    const onVolume = () => this.save('volume', media.volume);
+    const onPlay = () => { media.playbackRate = Number(media.dataset.pcSpeed || 1); };
+    media.addEventListener('volumechange', onVolume);
+    media.addEventListener('play', onPlay);
+    this.undo.push(() => {
+      media.removeEventListener('volumechange', onVolume);
+      media.removeEventListener('play', onPlay);
+      delete media.dataset.pc;
+      delete media.dataset.pcSpeed;
+      media.playbackRate = 1;
+      media.pcBar = null;
+    });
+  }
+
+  bar(media) {
+    const bar = document.createElement('div');
+    bar.className = `pc-bar ${media.tagName === 'VIDEO' ? 'pc-over' : 'pc-under'}`;
+    // clicks on the bar are the bar's alone: they must not play, pause or open the video
+    for (const type of ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'dblclick']) bar.addEventListener(type, (e) => e.stopPropagation());
+    const button = (text, title, run) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.title = title;
+      b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); run(b); });
+      bar.append(b);
+      return b;
+    };
+    button(`${media.dataset.pcSpeed || 1}×`, 'Playback speed', (b) => {
+      const speed = nextSpeed(Number(media.dataset.pcSpeed || 1));
+      media.dataset.pcSpeed = String(speed);
+      media.playbackRate = speed;
+      b.textContent = `${speed}×`;
+    });
+    const loop = button('Loop', 'Play it again and again', (b) => {
+      media.loop = !media.loop;
+      b.classList.toggle('on', media.loop);
+    });
+    loop.classList.toggle('on', media.loop);
+    if (media.tagName === 'VIDEO' && document.pictureInPictureEnabled) {
+      button('PiP', 'Keep watching in a floating window', () => { media.requestPictureInPicture().catch(() => {}); });
+    }
+    return bar;
+  }
+
+  /** The bar inside the video's own box (under an audio clip's player). */
+  show(media) {
+    const frame = media.parentElement;
+    if (!frame || (media.pcBar?.parentElement === frame)) return;
+    media.pcBar?.remove();
+    media.pcBar = this.bar(media);
+    if (media.tagName === 'VIDEO') {
+      if (getComputedStyle(frame).position === 'static') frame.style.position = 'relative';
+      frame.classList.add('pc-frame');
+    }
+    frame.append(media.pcBar);
   }
 
   start() {
     this.undo = [];
-    BdApi.DOM.addStyle(this.meta.name, '.pc-bar{display:flex;gap:6px;margin-top:4px;justify-self:start}.pc-bar button{padding:2px 8px;border:0;border-radius:4px;background:var(--background-secondary,#2b2d31);color:var(--text-normal,#dbdee1);font-size:12px;cursor:pointer}.pc-bar button.on{background:var(--brand-500,#5865f2);color:#fff}');
+    // top middle: the favourite star has the top left corner and Discord's own buttons the top right
+    BdApi.DOM.addStyle(this.meta.name, `.pc-bar{display:flex;gap:4px;white-space:nowrap}
+.pc-over{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;padding:3px;border-radius:8px;background:rgba(0,0,0,.65);opacity:0;pointer-events:none;transition:opacity .15s}
+.pc-frame:hover>.pc-over,.pc-over:focus-within{opacity:1;pointer-events:auto}
+.pc-under{margin-top:4px}
+.pc-bar button{padding:3px 8px;border:0;border-radius:5px;background:transparent;color:#fff;font:600 12px var(--font-primary,sans-serif);cursor:pointer}
+.pc-under button{background:var(--background-secondary,#2b2d31);color:var(--text-normal,#dbdee1)}
+.pc-bar button:hover{background:rgba(255,255,255,.2)}
+.pc-bar button.on{background:var(--brand-500,#5865f2);color:#fff}`);
     this.decorate();
-    this.timer = setInterval(() => this.decorate(), 1500);
+    this.timer = setInterval(() => this.decorate(), 1000);
   }
 
   stop() {
@@ -254,6 +288,7 @@ module.exports = class PlayerControls {
     for (const undo of this.undo || []) undo();
     this.undo = [];
     document.querySelectorAll('.pc-bar').forEach((el) => el.remove());
+    document.querySelectorAll('.pc-frame').forEach((el) => el.classList.remove('pc-frame'));
     try { BdApi.DOM.removeStyle(this.meta.name); } catch { /* nothing to remove */ }
   }
 
@@ -261,7 +296,7 @@ module.exports = class PlayerControls {
     const box = document.createElement('div');
     box.style.cssText = 'color: var(--text-normal); line-height: 1.5; padding: 8px 0';
     const p = (text) => { const el = document.createElement('p'); el.textContent = text; box.append(el); return el; };
-    p('Videos and audio in chats get a small bar underneath: speed (click to cycle), Loop, and Pop out for videos. The volume you set is used for the next one.');
+    p('Point at a video in a chat for speed (click to cycle), Loop and PiP (a floating window) at its top. Audio clips have them underneath. The volume you set is used for the next one.');
     return addFamily(box, this.meta.name);
   }
 };

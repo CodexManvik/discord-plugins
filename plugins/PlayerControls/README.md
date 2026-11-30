@@ -4,7 +4,7 @@ A [BetterDiscord](https://betterdiscord.app) plugin. Better controls for videos 
 
 ## What it does
 
-- A small bar under each: **speed**, **Loop**, and **Pop out** (picture-in-picture) for videos.
+- **Speed**, **Loop** and **PiP** (picture-in-picture) at the top of each video when you point at it; under audio clips.
 - The volume you set is kept for the next one.
 
 ## Install
