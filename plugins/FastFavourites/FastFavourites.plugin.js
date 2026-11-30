@@ -2,7 +2,7 @@
  * @name FastFavourites
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 2.0.0
+ * @version 2.1.0
  * @description Makes your favourite GIFs load fast: smaller previews in the GIF picker, every favourite cached quietly in the background (at your connection's pace, never while you are using Discord on a slow one) so the Favorites tab opens ready, and an optional tidy-up for favourites that no longer load.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/FastFavourites
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/FastFavourites/FastFavourites.plugin.js
@@ -31,7 +31,7 @@ const PRUNE_EVERY_MS = 20 * 60 * 60_000; // the dead-favourites check, about onc
 const PRUNE_GAP_MS = 12 * 60 * 60_000; // a second "gone" at least this long after the first before removing
 const PRUNE_PAUSE_MS = 250;
 
-/* @shared pure base */
+/* @shared pure base family */
 /* Shared by the favourites plugins: links, timing, speed and naming rules. Pure (no Discord, no page), and tested. */
 
 const SIGNATURE = ['ex', 'is', 'hm'];
@@ -933,6 +933,50 @@ class FxBase {
     try { BdApi.DOM.removeStyle(`${this.name}-shared`); } catch { /* nothing to remove */ }
   }
 }
+
+/*
+ * Shared by every plugin of the family: the "Works with" part of its settings. It names the others, says which are on,
+ * and links to each one's page. Nothing is ever downloaded or installed from here: that stays your own click and move.
+ */
+
+const FAMILY_SITE = 'https://codexmanvik.github.io/discord-plugins/';
+const FAMILY = [
+  ['FastFavourites', 'favourite GIFs load fast'],
+  ['FavouriteCategories', 'categories, and packs you can share'],
+  ['FavouriteVideos', 'favourite videos'],
+  ['FavouriteImages', 'favourite pictures'],
+  ['FavouriteFiles', 'favourite files and audio'],
+  ['FavouriteSnippets', 'texts you send often'],
+  ['FavouritesBackup', 'backups of all of it'],
+  ['ReplyReminder', 'DMs you have not answered'],
+  ['LocalTimestamps', 'times in your own zone']
+];
+
+/** Adds "Works with" to a settings panel and returns the panel. */
+function addFamily(box, self) {
+  const on = (name) => {
+    try { return Boolean(BdApi.Plugins?.isEnabled?.(name)); } catch { return false; }
+  };
+  const head = document.createElement('h3');
+  head.textContent = 'Works with';
+  head.style.cssText = 'margin: 18px 0 6px; font-size: 14px';
+  const list = document.createElement('ul');
+  list.style.cssText = 'margin: 0; padding: 0; list-style: none';
+  for (const [name, what] of FAMILY) {
+    if (name === self) continue;
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = `${FAMILY_SITE}plugins/${name}/`;
+    a.target = '_blank';
+    a.rel = 'noreferrer';
+    a.textContent = name;
+    a.style.cssText = 'color: var(--text-link, #00a8fc)';
+    li.append(a, document.createTextNode(`: ${what}${on(name) ? ' (on)' : ''}`));
+    list.append(li);
+  }
+  box.append(head, list);
+  return box;
+}
 /* @end shared */
 
 /* ---------- the tidy-up's rules (pure, tested) ---------- */
@@ -1521,7 +1565,7 @@ module.exports = class FastFavourites extends FxBase {
       box.append(list);
     }
     if (!this.enabled('FavouriteCategories')) p('Your own categories for these GIFs are in the FavouriteCategories plugin; favourite videos, pictures and files in FavouriteVideos, FavouriteImages and FavouriteFiles.');
-    return box;
+    return addFamily(box, 'FastFavourites');
   }
 };
 

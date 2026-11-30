@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0
+
+- Its settings list the other plugins it works with.
+
 ## 2.0.0
 
 - FastFavourites is now about speed and tidiness only. Categories, videos, pictures and files are separate plugins:

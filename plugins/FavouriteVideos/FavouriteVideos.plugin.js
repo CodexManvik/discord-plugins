@@ -2,7 +2,7 @@
  * @name FavouriteVideos
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.0.0
+ * @version 1.1.0
  * @description Favourite videos like GIFs: Discord's star on any video in a chat saves it, and a Videos tab under Favorites in the GIF picker sends it. Links are kept working and previews cached in the background.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/FavouriteVideos
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/FavouriteVideos/FavouriteVideos.plugin.js
@@ -18,7 +18,7 @@
  * This is a client modification: Discord's terms do not allow those, so use it at your own discretion.
  */
 
-/* @shared pure base media */
+/* @shared pure base media family */
 /* Shared by the favourites plugins: links, timing, speed and naming rules. Pure (no Discord, no page), and tested. */
 
 const SIGNATURE = ['ex', 'is', 'hm'];
@@ -1219,8 +1219,52 @@ class FxMedia extends FxBase {
     p(`Saved ${FX_KINDS[this.kind].toLowerCase()}: ${this.list().length}.`);
     p(`Point at a ${this.noun} in any chat and click the star in its corner to save it (again to take it out). They are in the GIF picker under Favorites, on the ${FX_KINDS[this.kind]} tab: click one to send it, right-click to remove it${this.enabled('FavouriteCategories') ? ' or put it in a category' : ''}.`);
     if (!this.enabled('FavouriteCategories')) p('With FavouriteCategories on, you can sort them into your own categories too.');
-    return box;
+    return addFamily(box, this.name);
   }
+}
+
+/*
+ * Shared by every plugin of the family: the "Works with" part of its settings. It names the others, says which are on,
+ * and links to each one's page. Nothing is ever downloaded or installed from here: that stays your own click and move.
+ */
+
+const FAMILY_SITE = 'https://codexmanvik.github.io/discord-plugins/';
+const FAMILY = [
+  ['FastFavourites', 'favourite GIFs load fast'],
+  ['FavouriteCategories', 'categories, and packs you can share'],
+  ['FavouriteVideos', 'favourite videos'],
+  ['FavouriteImages', 'favourite pictures'],
+  ['FavouriteFiles', 'favourite files and audio'],
+  ['FavouriteSnippets', 'texts you send often'],
+  ['FavouritesBackup', 'backups of all of it'],
+  ['ReplyReminder', 'DMs you have not answered'],
+  ['LocalTimestamps', 'times in your own zone']
+];
+
+/** Adds "Works with" to a settings panel and returns the panel. */
+function addFamily(box, self) {
+  const on = (name) => {
+    try { return Boolean(BdApi.Plugins?.isEnabled?.(name)); } catch { return false; }
+  };
+  const head = document.createElement('h3');
+  head.textContent = 'Works with';
+  head.style.cssText = 'margin: 18px 0 6px; font-size: 14px';
+  const list = document.createElement('ul');
+  list.style.cssText = 'margin: 0; padding: 0; list-style: none';
+  for (const [name, what] of FAMILY) {
+    if (name === self) continue;
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = `${FAMILY_SITE}plugins/${name}/`;
+    a.target = '_blank';
+    a.rel = 'noreferrer';
+    a.textContent = name;
+    a.style.cssText = 'color: var(--text-link, #00a8fc)';
+    li.append(a, document.createTextNode(`: ${what}${on(name) ? ' (on)' : ''}`));
+    list.append(li);
+  }
+  box.append(head, list);
+  return box;
 }
 /* @end shared */
 

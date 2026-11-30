@@ -296,6 +296,6 @@ class FxMedia extends FxBase {
     p(`Saved ${FX_KINDS[this.kind].toLowerCase()}: ${this.list().length}.`);
     p(`Point at a ${this.noun} in any chat and click the star in its corner to save it (again to take it out). They are in the GIF picker under Favorites, on the ${FX_KINDS[this.kind]} tab: click one to send it, right-click to remove it${this.enabled('FavouriteCategories') ? ' or put it in a category' : ''}.`);
     if (!this.enabled('FavouriteCategories')) p('With FavouriteCategories on, you can sort them into your own categories too.');
-    return box;
+    return addFamily(box, this.name);
   }
 }

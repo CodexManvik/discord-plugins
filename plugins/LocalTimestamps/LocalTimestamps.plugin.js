@@ -2,7 +2,7 @@
  * @name LocalTimestamps
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.0.0
+ * @version 1.1.0
  * @description When someone writes a time with a time zone in a message ("8pm EST", "20:00 UTC", "3:30 PM PST"), shows that time in your own time zone right after it.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/LocalTimestamps
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/LocalTimestamps/LocalTimestamps.plugin.js
@@ -78,6 +78,52 @@ function localLabel(when, ref = new Date(), locale = undefined) {
 const CSS = `
 .lt-time{display:inline-block;margin:0 2px 0 4px;padding:0 5px;border-radius:4px;background:var(--background-modifier-accent,rgba(79,84,92,.48));color:var(--text-normal,#dbdee1);font-size:.85em;line-height:1.35;white-space:nowrap;cursor:default;vertical-align:baseline}
 `;
+
+/* @shared family */
+/*
+ * Shared by every plugin of the family: the "Works with" part of its settings. It names the others, says which are on,
+ * and links to each one's page. Nothing is ever downloaded or installed from here: that stays your own click and move.
+ */
+
+const FAMILY_SITE = 'https://codexmanvik.github.io/discord-plugins/';
+const FAMILY = [
+  ['FastFavourites', 'favourite GIFs load fast'],
+  ['FavouriteCategories', 'categories, and packs you can share'],
+  ['FavouriteVideos', 'favourite videos'],
+  ['FavouriteImages', 'favourite pictures'],
+  ['FavouriteFiles', 'favourite files and audio'],
+  ['FavouriteSnippets', 'texts you send often'],
+  ['FavouritesBackup', 'backups of all of it'],
+  ['ReplyReminder', 'DMs you have not answered'],
+  ['LocalTimestamps', 'times in your own zone']
+];
+
+/** Adds "Works with" to a settings panel and returns the panel. */
+function addFamily(box, self) {
+  const on = (name) => {
+    try { return Boolean(BdApi.Plugins?.isEnabled?.(name)); } catch { return false; }
+  };
+  const head = document.createElement('h3');
+  head.textContent = 'Works with';
+  head.style.cssText = 'margin: 18px 0 6px; font-size: 14px';
+  const list = document.createElement('ul');
+  list.style.cssText = 'margin: 0; padding: 0; list-style: none';
+  for (const [name, what] of FAMILY) {
+    if (name === self) continue;
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = `${FAMILY_SITE}plugins/${name}/`;
+    a.target = '_blank';
+    a.rel = 'noreferrer';
+    a.textContent = name;
+    a.style.cssText = 'color: var(--text-link, #00a8fc)';
+    li.append(a, document.createTextNode(`: ${what}${on(name) ? ' (on)' : ''}`));
+    list.append(li);
+  }
+  box.append(head, list);
+  return box;
+}
+/* @end shared */
 
 module.exports = class LocalTimestamps {
   constructor(meta) {
@@ -168,7 +214,7 @@ module.exports = class LocalTimestamps {
     box.style.cssText = 'color: var(--text-normal); line-height: 1.5; padding: 8px 0';
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     box.textContent = `Times written with a time zone ("8pm EST", "20:00 UTC", "9am GMT+5:30") get a badge with the same time in your zone (${zone}). It reads them on the day the message was sent; IST is read as India, CST as US Central, BST as British Summer Time.`;
-    return box;
+    return addFamily(box, 'LocalTimestamps');
   }
 };
 
