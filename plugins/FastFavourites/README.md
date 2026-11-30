@@ -41,7 +41,7 @@ time each one starts.
 ## Install
 
 1. Install [BetterDiscord](https://betterdiscord.app).
-2. Download [`FastFavourites.plugin.js`](https://github.com/CodexManvik/discord-plugins/releases).
+2. Download [`FastFavourites.plugin.js`](https://codexmanvik.github.io/discord-plugins/download/FastFavourites.plugin.js).
 3. In Discord, open *User Settings → Plugins → Open Plugins Folder*, put the file there, and switch it on.
 
 ## Settings

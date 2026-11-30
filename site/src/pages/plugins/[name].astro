@@ -19,8 +19,22 @@ export function getStaticPaths() {
 
 interface Props { plugin: Plugin; previous: Plugin; next: Plugin }
 const { plugin, previous, next } = Astro.props;
+const abs = (path: string) => new URL(href(path), Astro.site).href;
+const schema = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: plugin.name,
+  description: `${plugin.pitch} ${plugin.adds.join('. ')}.`,
+  applicationCategory: 'BrowserApplication',
+  operatingSystem: 'Windows, macOS, Linux',
+  softwareVersion: plugin.version,
+  url: abs(`plugins/${plugin.name}/`),
+  downloadUrl: abs(`download/${plugin.file}`),
+  author: { '@type': 'Person', name: 'CodexManvik', url: 'https://github.com/CodexManvik' },
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+};
 ---
-<Base title={`${plugin.name}: ${plugin.pitch}`} description={`${plugin.name} ${plugin.version}, a BetterDiscord plugin. ${plugin.pitch} ${plugin.adds.join('. ')}.`}>
+<Base title={`${plugin.name}: ${plugin.topic} (Discord plugin for BetterDiscord)`} description={`Free Discord plugin: ${plugin.topic.toLowerCase()}. ${plugin.pitch} ${plugin.adds.join('. ')}.`} schema={schema}>
   <div class="page">
     <Hud />
     <div class="page-grid">

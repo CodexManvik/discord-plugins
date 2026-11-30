@@ -15,7 +15,7 @@ A [BetterDiscord](https://betterdiscord.app) plugin. Favourite videos the way yo
 ## Install
 
 1. Install [BetterDiscord](https://betterdiscord.app).
-2. Download [`FavouriteVideos.plugin.js`](https://github.com/CodexManvik/discord-plugins/releases).
+2. Download [`FavouriteVideos.plugin.js`](https://codexmanvik.github.io/discord-plugins/download/FavouriteVideos.plugin.js).
 3. In Discord, open *User Settings → Plugins → Open Plugins Folder*, put the file there, and switch it on.
 
 ## License

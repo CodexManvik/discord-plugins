@@ -1,6 +1,7 @@
 # Discord plugins
 
-[BetterDiscord](https://betterdiscord.app) plugins by CodexManvik.
+Free Discord plugins for [BetterDiscord](https://betterdiscord.app) by CodexManvik: favorite (favourite) GIFs, videos,
+images and files.
 
 ![Tests](https://github.com/CodexManvik/discord-plugins/actions/workflows/test.yml/badge.svg)
 
@@ -19,7 +20,7 @@
 ## Install a plugin
 
 1. Install [BetterDiscord](https://betterdiscord.app).
-2. Download the plugin's `.plugin.js` file from [Releases](https://github.com/CodexManvik/discord-plugins/releases).
+2. Download the plugin's `.plugin.js` file from [the website](https://codexmanvik.github.io/discord-plugins/).
 3. In Discord, open *User Settings → Plugins → Open Plugins Folder*, put the file there, and switch it on.
 
 ## Layout

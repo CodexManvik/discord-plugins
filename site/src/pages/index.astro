@@ -34,8 +34,16 @@ const careful = [
   ['Tests', 'Run on every push'],
   ['Licence', 'MIT'],
 ];
+const abs = (path: string) => new URL(href(path), Astro.site).href;
+const schema = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'WebSite', name: 'CodexManvik’s Discord plugins', url: abs('') },
+    { '@type': 'ItemList', name: 'Discord plugins', itemListElement: plugins.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.name, url: abs(`plugins/${p.name}/`) })) },
+  ],
+};
 ---
-<Base title="Better favourites for Discord: CodexManvik’s BetterDiscord plugins" description="Seven small BetterDiscord plugins: fast favourite GIFs, categories, favourite videos, pictures and files, backups and local timestamps. Download one and install it in a minute.">
+<Base title="Discord plugins for favorite GIFs, videos and images (BetterDiscord)" description="Free Discord plugins for BetterDiscord: load favorite GIFs fast, sort them into categories, favorite videos, images and files, and back them all up." schema={schema}>
   <div class="screen">
     <Hud onHome />
     <main id="main" class="select" data-select>
@@ -107,7 +115,7 @@ const careful = [
     <section class="win window reveal reveal-dissolve" id="together" aria-labelledby="together-h">
       <h2 id="together-h" class="bar">How they fit together</h2>
       <div class="window-body">
-        <p class="lead">Each plugin adds one part. Switch on only the parts you want.</p>
+        <p class="lead">Seven free Discord plugins for BetterDiscord. Each adds one part, so switch on only the parts you want.</p>
         <div class="fit" data-fit>
           <figure class="picker-figure">
             <div class="picker" data-part="all" role="img" aria-label="Drawing of Discord’s GIF picker: a Search Favorites box, tabs for GIFs, Videos, Pictures and Files, category chips, and a grid of previews with a star on one">

@@ -6,11 +6,13 @@ import '@fontsource/pixelify-sans/latin-700.css';
 import '../styles/global.css';
 import { ditherKeyframes, ditherVars } from '../data/dither';
 import { sprites, spritePaths } from '../data/sprites';
-interface Props { title: string; description: string }
-const { title, description } = Astro.props;
+import { href } from '../data/paths';
+interface Props { title: string; description: string; schema?: Record<string, unknown> }
+const { title, description, schema } = Astro.props;
 const fills = { '1': '#8bac0f', '2': '#306230', '3': '#0f380f' };
 const icon = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='-2 -2 16 16' shape-rendering='crispEdges'><path fill='#9bbc0f' d='M-2-2h16v16H-2z'/>${spritePaths(sprites.star).map((p) => `<path fill='${fills[p.shade]}' d='${p.d}'/>`).join('')}</svg>`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const card = new URL(href('og.png'), Astro.site);
 ---
 <!doctype html>
 <html lang="en-GB">
@@ -24,6 +26,14 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:type" content="website" />
     <meta property="og:url" content={canonical} />
     <link rel="canonical" href={canonical} />
+    <meta property="og:site_name" content="CodexManvik’s Discord plugins" />
+    <meta property="og:image" content={card} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Better favourites for Discord: BetterDiscord plugins by CodexManvik" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="sitemap" type="application/xml" href={href('sitemap.xml')} />
+    {schema && <script type="application/ld+json" is:inline set:html={JSON.stringify(schema).replace(/</g, '\\u003c')} />}
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#9bbc0f" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0f380f" media="(prefers-color-scheme: dark)" />

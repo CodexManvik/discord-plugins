@@ -13,7 +13,7 @@ A [BetterDiscord](https://betterdiscord.app) plugin. Favourite files and sound c
 ## Install
 
 1. Install [BetterDiscord](https://betterdiscord.app).
-2. Download [`FavouriteFiles.plugin.js`](https://github.com/CodexManvik/discord-plugins/releases).
+2. Download [`FavouriteFiles.plugin.js`](https://codexmanvik.github.io/discord-plugins/download/FavouriteFiles.plugin.js).
 3. In Discord, open *User Settings → Plugins → Open Plugins Folder*, put the file there, and switch it on.
 
 ## License

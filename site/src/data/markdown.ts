@@ -8,8 +8,8 @@ function link(url: string, plugin: Plugin) {
   const sibling = new RegExp(`^\\.\\./(${names})/?$`).exec(url);
   if (sibling) return href(`plugins/${sibling[1]}/`);
   if (/(^|\/)LICENSE$/.test(url)) return `${REPO}/blob/main/LICENSE`;
-  // There are no releases to visit (and the repo is private): the site serves the file.
-  if (url === `${REPO}/releases`) return href(`download/${plugin.file}`);
+  // The READMEs link the file on the published site; here it is the same file, relative.
+  if (url.endsWith(`/discord-plugins/download/${plugin.file}`)) return href(`download/${plugin.file}`);
   return url;
 }
 
