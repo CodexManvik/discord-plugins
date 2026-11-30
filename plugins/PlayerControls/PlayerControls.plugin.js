@@ -170,6 +170,7 @@ function addFamily(box, self) {
 }
 /* @end shared */
 
+const SMALL_PX = 420;
 const SPEED_STEPS = [1, 1.25, 1.5, 2, 0.5, 0.75];
 
 /** The next speed in the cycle: 1, 1.25, 1.5, 2, 0.5, 0.75, then 1 again. */
@@ -258,7 +259,11 @@ module.exports = class PlayerControls {
   /** The bar inside the video's own box (under an audio clip's player). */
   show(media) {
     const frame = media.parentElement;
-    if (!frame || (media.pcBar?.parentElement === frame)) return;
+    if (!frame) return;
+    if (media.pcBar?.parentElement === frame) {
+      this.fit(media);
+      return;
+    }
     media.pcBar?.remove();
     media.pcBar = this.bar(media);
     if (media.tagName === 'VIDEO') {
@@ -266,6 +271,13 @@ module.exports = class PlayerControls {
       frame.classList.add('pc-frame');
     }
     frame.append(media.pcBar);
+    this.fit(media);
+  }
+
+  /** In a small video the star and Discord's download button fill the top row, so the bar goes along the bottom. */
+  fit(media) {
+    const width = media.parentElement?.clientWidth || 0;
+    if (media.tagName === 'VIDEO' && width) media.pcBar.classList.toggle('pc-small', width < SMALL_PX);
   }
 
   start() {
@@ -274,6 +286,8 @@ module.exports = class PlayerControls {
     BdApi.DOM.addStyle(this.meta.name, `.pc-bar{display:flex;gap:4px;white-space:nowrap}
 .pc-over{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;padding:3px;border-radius:8px;background:rgba(0,0,0,.65);opacity:0;pointer-events:none;transition:opacity .15s}
 .pc-frame:hover>.pc-over,.pc-over:focus-within{opacity:1;pointer-events:auto}
+.pc-over.pc-small{top:auto;bottom:40px;gap:0;padding:2px}
+.pc-over.pc-small button{padding:3px 7px;font-size:11px}
 .pc-under{margin-top:4px}
 .pc-bar button{padding:3px 8px;border:0;border-radius:5px;background:transparent;color:#fff;font:600 12px var(--font-primary,sans-serif);cursor:pointer}
 .pc-under button{background:var(--background-secondary,#2b2d31);color:var(--text-normal,#dbdee1)}
