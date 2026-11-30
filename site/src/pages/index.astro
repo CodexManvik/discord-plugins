@@ -9,6 +9,9 @@ import Icon from '../components/Icon.astro';
 import { plugins } from '../data/plugins';
 import { href } from '../data/paths';
 
+// The select screen holds the favourites family; the toolbox is a list of its own below.
+const family = plugins.filter((p) => !p.group);
+const tools = plugins.filter((p) => p.group === 'tools');
 const title = 'Better favourites for Discord';
 let n = 0;
 const words = title.split(' ').map((w) => [...w].map((c) => ({ c, i: n++ })));
@@ -61,7 +64,7 @@ const schema = {
       <div class="menu win">
         <div class="menu-list">
           <ul class="rows" data-menu aria-label="Plugins">
-            {plugins.map((p) => (
+            {family.map((p) => (
               <li>
                 <a class="row" id={`row-${p.name}`} href={href(`plugins/${p.name}/`)} data-name={p.name}>
                   <Sprite name={p.sprite} />
@@ -71,7 +74,7 @@ const schema = {
             ))}
           </ul>
           <ul class="rows rows-inverse" data-inverse aria-hidden="true">
-            {plugins.map((p) => (
+            {family.map((p) => (
               <li><span class="row"><Sprite name={p.sprite} /><span class="row-name">{p.name}</span></span></li>
             ))}
           </ul>
@@ -80,7 +83,7 @@ const schema = {
       </div>
 
       <div class="panes win">
-        {plugins.map((p, i) => (
+        {family.map((p, i) => (
           <article class:list={['pane', { 'is-active': i === 0 }]} data-pane={p.name}>
             <div class="stage">
               <Scene seed={i} id={`scene-${p.name}`} />
@@ -117,7 +120,7 @@ const schema = {
     <section class="win window reveal reveal-dissolve" id="together" aria-labelledby="together-h">
       <h2 id="together-h" class="bar">How they fit together</h2>
       <div class="window-body">
-        <p class="lead">Nine free Discord plugins for BetterDiscord. Each adds one part, so switch on only the parts you want.</p>
+        <p class="lead">{plugins.length} free Discord plugins for BetterDiscord. Each adds one part, so switch on only the parts you want.</p>
         <div class="fit" data-fit>
           <figure class="picker-figure">
             <div class="picker" data-part="all" role="img" aria-label="Drawing of Discord’s GIF picker: a Search Favorites box, tabs for GIFs, Videos, Pictures, Files and Texts, category chips, and a grid of previews with a star on one">
@@ -149,6 +152,15 @@ const schema = {
           </ul>
         </div>
       </div>
+    </section>
+
+    <section class="win window reveal reveal-slide" id="toolbox" aria-labelledby="toolbox-h">
+      <h2 id="toolbox-h" class="bar">The toolbox</h2>
+      <ul class="callouts toolbox window-body">
+        {tools.map((p) => (
+          <li><a href={href(`plugins/${p.name}/`)}><Sprite name={p.sprite} /><span><b>{p.name}</b> {p.pitch}</span></a></li>
+        ))}
+      </ul>
     </section>
 
     <section class="install" id="install" aria-labelledby="install-h">

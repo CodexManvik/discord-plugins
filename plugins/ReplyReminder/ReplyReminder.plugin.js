@@ -33,7 +33,14 @@ const FAMILY = [
   ['FavouriteSnippets', 'texts you send often'],
   ['FavouritesBackup', 'backups of all of it'],
   ['ReplyReminder', 'DMs you have not answered'],
-  ['LocalTimestamps', 'times in your own zone']
+  ['LocalTimestamps', 'times in your own zone'],
+  ['MediaViewer', 'pictures, avatars and banners at full size'],
+  ['PlayerControls', 'speed, loop and pop-out for videos'],
+  ['FolderPictures', 'send pictures from a folder'],
+  ['ReadItAll', 'mark everything as read'],
+  ['NoTelemetry', 'stop usage tracking'],
+  ['HideLockedEmojis', 'hide what you cannot send'],
+  ['SmoothDiscord', 'soft animations']
 ];
 
 /** Adds "Works with" to a settings panel and returns the panel. */

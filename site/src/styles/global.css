@@ -681,3 +681,5 @@ td a { overflow-wrap: normal; }
 .start h1 { font-family: var(--display); font-size: 32px; text-transform: uppercase; text-align: center; }
 .start .window-body { display: grid; gap: 16px; }
 .start .actions { justify-content: flex-start; flex-wrap: wrap; }
+
+.rail { max-height: calc(100vh - 48px); overflow-y: auto; }

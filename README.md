@@ -21,6 +21,18 @@ images and files.
 
 **New to BetterDiscord?** [Start here](https://codexmanvik.github.io/discord-plugins/start/).
 
+### Toolbox
+
+| Plugin | What it does |
+| --- | --- |
+| [MediaViewer](plugins/MediaViewer) | Pictures at full size. |
+| [PlayerControls](plugins/PlayerControls) | Better video and audio controls. |
+| [FolderPictures](plugins/FolderPictures) | Send pictures from a folder. |
+| [ReadItAll](plugins/ReadItAll) | Mark everything as read. |
+| [NoTelemetry](plugins/NoTelemetry) | Stop usage tracking in the app. |
+| [HideLockedEmojis](plugins/HideLockedEmojis) | Only see what you can send. |
+| [SmoothDiscord](plugins/SmoothDiscord) | Soft animations. |
+
 ## Install a plugin
 
 1. Install [BetterDiscord](https://betterdiscord.app).

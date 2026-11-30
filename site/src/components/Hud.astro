@@ -8,7 +8,7 @@ const { onHome = false } = Astro.props;
 <header class="hud">
   <span class="hud-dither" aria-hidden="true"></span>
   <a class="hud-name" href={href()}><Sprite name="star" /><span>CodexManvik</span></a>
-  <span class="hud-count">{plugins.length} cartridges</span>
+  <span class="hud-count">{plugins.length} plugins</span>
   <a class="hud-lamp" href={onHome ? '#tos' : href('#tos')} aria-label="ToS note: read this before you install">
     <span class="lamp" aria-hidden="true"></span><span>ToS note</span>
   </a>
