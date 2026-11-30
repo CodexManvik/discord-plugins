@@ -154,7 +154,7 @@ module.exports = class MediaViewer {
       const dot = name.lastIndexOf('.');
       let file = path.join(dir, name);
       for (let i = 2; fs.existsSync(file) && i < 100; i += 1) file = path.join(dir, `${name.slice(0, dot)} (${i})${name.slice(dot)}`);
-      fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      fs.writeFileSync(file, new Uint8Array(await res.arrayBuffer()));
       this.toast(`Saved to Downloads: ${path.basename(file)}`, 'success');
     } catch (err) {
       this.toast(`Could not save it: ${err?.message || err}`, 'error');
