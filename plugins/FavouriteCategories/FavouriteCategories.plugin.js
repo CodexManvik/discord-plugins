@@ -2,7 +2,7 @@
  * @name FavouriteCategories
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.0.0
+ * @version 1.1.0
  * @description Your own categories for favourite GIFs (and for videos, pictures and files when FavouriteVideos, FavouriteImages or FavouriteFiles are on): chips under Search Favorites in the GIF picker, and a right-click menu to sort them.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/FavouriteCategories
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/FavouriteCategories/FavouriteCategories.plugin.js
@@ -242,6 +242,7 @@ function asItem(entry, kind) {
     height: Number(entry.height) || 0,
     order: Number(entry.addedAt) || 0,
     video: kind === 'videos',
+    ...(entry.text ? { text: String(entry.text) } : {}),
     name: String(entry.label || entry.name || ''),
     kind
   };
@@ -308,10 +309,10 @@ function backgroundOf(el) {
  * through events on `document` and each other's saved settings, read-only.
  */
 
-const FX_KINDS = { gifs: 'GIFs', videos: 'Videos', pictures: 'Pictures', files: 'Files' };
-const FX_ORDER = ['gifs', 'videos', 'pictures', 'files'];
-const FX_OWNERS = { videos: 'FavouriteVideos', pictures: 'FavouriteImages', files: 'FavouriteFiles' };
-const FX_DATA_KEY = { videos: 'videos', pictures: 'pictures', files: 'files' };
+const FX_KINDS = { gifs: 'GIFs', videos: 'Videos', pictures: 'Pictures', files: 'Files', snippets: 'Texts' };
+const FX_ORDER = ['gifs', 'videos', 'pictures', 'files', 'snippets'];
+const FX_OWNERS = { videos: 'FavouriteVideos', pictures: 'FavouriteImages', files: 'FavouriteFiles', snippets: 'FavouriteSnippets' };
+const FX_DATA_KEY = { videos: 'videos', pictures: 'pictures', files: 'files', snippets: 'snippets' };
 
 const FX_CSS = `
 .fx-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 16px 10px;flex:0 0 auto}
@@ -920,6 +921,85 @@ class FxBase {
 }
 /* @end shared */
 
+/* ---------- share packs: a category as a file a friend can add (pure, tested) ---------- */
+
+const PACK_SITE = 'https://codexmanvik.github.io/discord-plugins/start/';
+const PACK_END = '.favpack.json';
+const PACK_MAX_ITEMS = 500;
+const PACK_MAX_BYTES = 1024 * 1024;
+// A pack comes from a stranger: its links may only point where Discord itself loads media from, so adding or
+// previewing one never makes your Discord call some address of the sender's choosing.
+const PACK_HOSTS = ['cdn.discordapp.com', 'media.discordapp.net', 'images-ext-1.discordapp.net', 'images-ext-2.discordapp.net', 'tenor.com', 'media.tenor.com', 'media1.tenor.com', 'c.tenor.com', 'giphy.com', 'media.giphy.com', 'i.giphy.com', 'media0.giphy.com', 'media1.giphy.com', 'media2.giphy.com', 'media3.giphy.com', 'media4.giphy.com', 'i.imgur.com'];
+const PACK_KINDS = ['gifs', 'videos', 'pictures', 'files', 'snippets'];
+
+function safeLink(link) {
+  try {
+    const u = new URL(String(link));
+    return u.protocol === 'https:' && !u.username && !u.password && !u.port && PACK_HOSTS.includes(u.hostname) && u.href.length <= 2000;
+  } catch {
+    return false;
+  }
+}
+
+/** One item as a pack holds it, or null when it may not be shared. */
+function packItem(kind, f) {
+  if (!f || typeof f !== 'object') return null;
+  const size = (n) => Math.max(0, Math.min(10000, Math.round(Number(n) || 0)));
+  const name = cleanName(f.name).slice(0, 80);
+  if (kind === 'snippets') {
+    const text = typeof f.text === 'string' ? f.text.trim().slice(0, 2000) : '';
+    return text ? { text, name: name || cleanName(text) } : null;
+  }
+  if (!safeLink(f.url)) return null;
+  const out = { url: new URL(f.url).href, width: size(f.width), height: size(f.height) };
+  if (kind === 'gifs') {
+    out.src = safeLink(f.src) ? new URL(f.src).href : out.url;
+    out.format = f.format === 2 || f.video === true ? 2 : 1;
+  } else {
+    if (name) out.name = name;
+    if (safeLink(f.thumb)) out.thumb = new URL(f.thumb).href;
+  }
+  return out;
+}
+
+/** The pack file of a category. `skipped` counts what could not be shared. */
+function makePack(name, kind, items) {
+  const kept = items.map((f) => packItem(kind, f)).filter(Boolean).slice(0, PACK_MAX_ITEMS);
+  const pack = {
+    // first, so it is what Discord shows of the file to someone without the plugin
+    open_with: `A Discord favourites pack. Open it with FavouriteCategories: ${PACK_SITE}`,
+    app: 'FavouritePack',
+    format: 1,
+    name: cleanName(name) || 'Pack',
+    kind,
+    items: kept
+  };
+  return { pack, skipped: items.length - kept.length };
+}
+
+/** A pack from a file's text, checked item by item; null when it is not one. */
+function readPack(text) {
+  if (typeof text !== 'string' || text.length > PACK_MAX_BYTES) return null;
+  let data;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (!data || data.app !== 'FavouritePack' || data.format !== 1 || !PACK_KINDS.includes(data.kind) || !Array.isArray(data.items)) return null;
+  const items = data.items.slice(0, PACK_MAX_ITEMS).map((f) => packItem(data.kind, data.kind === 'gifs' && f ? { ...f, video: f.format === 2 } : f)).filter(Boolean);
+  if (!items.length) return null;
+  return { name: cleanName(data.name) || 'Pack', kind: data.kind, items, skipped: data.items.length - items.length };
+}
+
+function packFileName(name) {
+  const safe = cleanName(name).replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-');
+  return `${safe || 'pack'}${PACK_END}`;
+}
+
+/** A snippet has no link of its own: it is known by its text, so the same text is the same snippet in every pack. */
+function snippetUrl(text) {
+  let h = 2166136261;
+  for (const c of String(text)) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0;
+  return `snippet:${h.toString(36)}-${String(text).length}`;
+}
+
 module.exports = class FavouriteCategories extends FxBase {
   constructor(meta) {
     super(meta, 'FavouriteCategories');
@@ -1126,7 +1206,14 @@ module.exports = class FavouriteCategories extends FxBase {
       if (this.viewOf(kind) === cat.id) this.row.dataset[`view${kind}`] = 'all';
       this.saveCats(kind, this.cats(kind).filter((c) => c.id !== cat.id));
     });
-    menu.append(rename, del);
+    const share = document.createElement('button');
+    share.type = 'button';
+    share.textContent = 'Share as a pack';
+    share.addEventListener('click', () => {
+      menu.close();
+      this.exportPack(kind, cat);
+    });
+    menu.append(share, rename, del);
   }
 
   /* the GIF category grid (videos, pictures and files draw their own, narrowed to the chosen category) */
@@ -1155,6 +1242,172 @@ module.exports = class FavouriteCategories extends FxBase {
     media.src = link;
     if (media.tagName === 'IMG') { media.loading = 'lazy'; media.alt = nameOf(f); }
     tile.prepend(media);
+  }
+
+  /* share packs */
+
+  /** Writes a category as a pack file in Downloads. Nothing is sent: you attach the file yourself. */
+  exportPack(kind, cat) {
+    const items = filterFavourites(this.panelItems(kind), this.cats(kind), cat.id).map((f) => {
+      if (kind === 'gifs') return f;
+      const saved = this.other(FX_OWNERS[kind], FX_DATA_KEY[kind], []).find((e) => keyOf(e) === keyOf(f)) || {};
+      return { ...saved, url: f.url };
+    });
+    const { pack, skipped } = makePack(cat.name, kind, items);
+    if (!pack.items.length) return this.toast('Nothing in this category can be shared.', 'error');
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      const dir = path.join(process.env.USERPROFILE || process.env.HOME || '', 'Downloads', 'Discord favourite packs');
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, packFileName(cat.name));
+      fs.writeFileSync(file, JSON.stringify(pack, null, 1));
+      try { DiscordNative.fileManager.showItemInFolder(file); } catch { /* the toast names it */ }
+      return this.toast(`Pack saved with ${pack.items.length}${skipped ? ` (${skipped} left out)` : ''}: drag ${path.basename(file)} from Downloads/Discord favourite packs into a chat.`, 'success');
+    } catch (err) {
+      return this.toast(`Could not save the pack: ${err?.message || err}`, 'error');
+    }
+  }
+
+  toast(text, type = 'info') {
+    try { BdApi.UI.showToast(text, { type, timeout: 8000 }); } catch { /* no toast */ }
+  }
+
+  /** An "Add pack" button on every pack file in the chats. */
+  markPacks(root) {
+    const links = root?.querySelectorAll?.('a[href*=".favpack.json"]') || [];
+    for (const a of links) {
+      let url;
+      try { url = new URL(a.href); } catch { continue; }
+      if (url.protocol !== 'https:' || url.hostname !== 'cdn.discordapp.com' || !url.pathname.startsWith('/attachments/') || !url.pathname.endsWith(PACK_END)) continue;
+      const holder = a.closest('[id^="message-accessories-"]');
+      if (!holder || [...holder.querySelectorAll('.fx-addpack')].some((b) => b.dataset.file === url.pathname)) continue;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fx-chip fx-addpack';
+      b.dataset.by = this.name;
+      b.dataset.file = url.pathname;
+      b.textContent = '★ Add pack';
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        try {
+          const doFetch = BdApi.Net?.fetch ? (u) => BdApi.Net.fetch(u) : (u) => fetch(u);
+          const res = await doFetch(url.href);
+          if (!res.ok) throw new Error(`Discord answered ${res.status}`);
+          this.previewPack(await res.text());
+        } catch (err) {
+          this.toast(`Could not read the pack: ${err?.message || err}`, 'error');
+        }
+        b.disabled = false;
+      });
+      holder.append(b);
+    }
+  }
+
+  /** Shows what a pack holds; nothing is added until the button is pressed. Pack text is only ever set as text. */
+  previewPack(text) {
+    const pack = readPack(text);
+    if (!pack) return this.toast('That file is not a favourites pack.', 'error');
+    this.closePack();
+    const el = (tag, cls, words) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (words !== undefined) n.textContent = words;
+      return n;
+    };
+    const shade = el('div', 'fx-shade fx-packshade');
+    shade.dataset.by = this.name;
+    shade.addEventListener('mousedown', (e) => { if (e.target === shade) this.closePack(); });
+    const panel = el('div', 'fx-panel fx-pack');
+    const head = el('div', 'fx-phead');
+    head.append(el('h2', '', `${pack.name}: ${pack.items.length} ${FX_KINDS[pack.kind]}`));
+    const grid = el('div', 'fx-overlay fx-pgrid');
+    for (const item of pack.items.slice(0, 60)) {
+      const tile = el('div', 'fx-tile');
+      const still = pack.kind === 'gifs' ? item.src : item.thumb || (pack.kind === 'pictures' ? item.url : '');
+      if (still) {
+        const media = el(pack.kind === 'gifs' && item.format === 2 ? 'video' : 'img');
+        if (media.tagName === 'VIDEO') Object.assign(media, { muted: true, loop: true, autoplay: true, playsInline: true });
+        media.src = still;
+        tile.append(media);
+      } else {
+        tile.append(el('div', 'fx-tname', item.text || item.name || nameOf(item)));
+      }
+      grid.append(tile);
+    }
+    const foot = el('div', 'fx-pchips');
+    const owner = FX_OWNERS[pack.kind];
+    const ready = pack.kind === 'gifs' || this.enabled(owner);
+    const add = el('button', 'fx-chip on', ready ? `Add to my ${FX_KINDS[pack.kind]}` : `Switch on ${owner} to add this pack`);
+    add.type = 'button';
+    add.disabled = !ready;
+    add.addEventListener('click', async () => {
+      add.disabled = true;
+      add.textContent = 'Adding…';
+      const done = await this.addPack(pack);
+      add.textContent = done.failed ? `Added ${done.added}, ${done.had} you had, ${done.failed} failed` : `Added ${done.added}${done.had ? `, ${done.had} you already had` : ''}`;
+    });
+    const cancel = el('button', 'fx-chip', 'Close');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => this.closePack());
+    foot.append(add, cancel);
+    if (pack.items.length > 60) foot.append(el('span', '', `Showing 60 of ${pack.items.length}.`));
+    if (pack.skipped) foot.append(el('span', '', `${pack.skipped} left out: not from Discord, Tenor, Giphy or Imgur.`));
+    panel.append(head, grid, foot);
+    shade.append(panel);
+    document.body.append(shade);
+    this.packBox = shade;
+    return null;
+  }
+
+  closePack() {
+    this.packBox?.remove();
+    this.packBox = null;
+  }
+
+  /** Adds what a pack has and you do not, and puts all of it in a category named after the pack. */
+  async addPack(pack) {
+    const kind = pack.kind;
+    let items = pack.items.map((f) => (kind === 'snippets' ? { ...f, url: snippetUrl(f.text) } : { ...f }));
+    if (kind !== 'snippets') {
+      const stale = items.flatMap((f) => [f.url, f.src]).filter((u) => u && attachmentPath(u) && !checkable(u));
+      if (stale.length) {
+        const fresh = await this.renewLinks([...new Set(stale)]);
+        const renewed = (u) => fresh.get(u) || fresh.get(attachmentPath(u)) || u;
+        items = items.map((f) => ({ ...f, url: renewed(f.url), ...(f.src ? { src: renewed(f.src) } : {}) }));
+      }
+    }
+    const have = () => new Set(this.panelItems(kind).map(keyOf));
+    const before = have();
+    const missing = items.filter((f) => !before.has(keyOf(f)));
+    if (kind === 'gifs') {
+      const actions = BdApi.Webpack.getByKeys?.('addFavoriteGIF');
+      for (const f of missing) {
+        try {
+          actions.addFavoriteGIF({ url: f.url, src: f.src, width: f.width || 320, height: f.height || 320, format: f.format });
+        } catch { /* counted below by what is really there */ }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    } else if (missing.length) {
+      const owner = FX_OWNERS[kind];
+      const now = Date.now();
+      const list = this.other(owner, FX_DATA_KEY[kind], []);
+      BdApi.Data.save(owner, FX_DATA_KEY[kind], [...list, ...missing.map((f, i) => ({ ...f, label: '', addedAt: now + i }))]);
+      this.emit('fx:items', { kind, added: missing.length });
+    }
+    // what is really there now is what counts
+    const after = have();
+    const added = missing.filter((f) => after.has(keyOf(f))).length;
+    const keys = items.map(keyOf).filter((k) => after.has(k));
+    if (keys.length) {
+      const cats = this.cats(kind);
+      const same = cats.find((c) => c.name.toLowerCase() === pack.name.toLowerCase());
+      this.saveCats(kind, same
+        ? cats.map((c) => (c === same ? { ...c, items: [...new Set([...c.items, ...keys])] } : c))
+        : [...cats, { id: `c${Date.now().toString(36)}`, name: pack.name, items: [...new Set(keys)] }]);
+    }
+    return { added, had: items.length - missing.length, failed: missing.length - added };
   }
 
   /* the right-click menu: category ticks on any favourite, whichever plugin opened the menu */
@@ -1376,11 +1629,19 @@ module.exports = class FavouriteCategories extends FxBase {
       }
     };
     document.addEventListener('keydown', this.onKey, true);
+    this.packScan = setInterval(() => this.markPacks(document.body), 1500);
+    BdApi.DOM.addStyle(`${this.name}-pack`, `.fx-addpack{display:block;margin-top:6px;padding:6px 14px;font-size:13px;justify-self:start}
+.fx-pack .fx-pchips{border-bottom:0;border-top:1px solid var(--background-modifier-accent,#3f4147)}
+.fx-pack .fx-tname{justify-content:center;overflow:hidden}`);
   }
 
   stop() {
     clearInterval(this.watch);
     this.closePanel();
+    this.closePack();
+    clearInterval(this.packScan);
+    try { BdApi.DOM.removeStyle(`${this.name}-pack`); } catch { /* nothing to remove */ }
+    document.querySelectorAll('.fx-addpack').forEach((el) => el.remove());
     document.removeEventListener('keydown', this.onKey, true);
     try { BdApi.DOM.removeStyle(`${this.name}-panel`); } catch { /* nothing to remove */ }
     document.removeEventListener('contextmenu', this.onMenu, true);
@@ -1400,6 +1661,20 @@ module.exports = class FavouriteCategories extends FxBase {
       p(`${FX_KINDS[kind]}: ${cats.length ? cats.map((c) => `${c.name} (${c.items.length})`).join(', ') : 'no categories yet'}.`);
     }
     p('Open the GIF picker, then Favorites: the chips are under the search box. Right-click any favourite to put it in a category; right-click a chip to rename or delete it. Ctrl+Alt+G (or the ⤢ chip) opens a bigger view for sorting a lot at once.');
+    p('Right-click a chip → Share as a pack saves the category as a file; drop it in a chat and a friend with this plugin gets an "Add pack" button under it.');
+    const pick = document.createElement('input');
+    pick.type = 'file';
+    pick.accept = '.json,application/json';
+    pick.addEventListener('change', async () => {
+      const file = pick.files?.[0];
+      pick.value = '';
+      if (file) this.previewPack(file.size > PACK_MAX_BYTES ? '' : await file.text());
+    });
+    p('Add a pack from a file:');
+    box.append(pick);
     return box;
   }
 };
+
+// the pack rules, for the tests (node --test); BetterDiscord only uses the class
+Object.assign(module.exports, { safeLink, makePack, readPack, packFileName, snippetUrl });

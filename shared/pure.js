@@ -222,6 +222,7 @@ function asItem(entry, kind) {
     height: Number(entry.height) || 0,
     order: Number(entry.addedAt) || 0,
     video: kind === 'videos',
+    ...(entry.text ? { text: String(entry.text) } : {}),
     name: String(entry.label || entry.name || ''),
     kind
   };

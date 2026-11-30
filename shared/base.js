@@ -5,10 +5,10 @@
  * through events on `document` and each other's saved settings, read-only.
  */
 
-const FX_KINDS = { gifs: 'GIFs', videos: 'Videos', pictures: 'Pictures', files: 'Files' };
-const FX_ORDER = ['gifs', 'videos', 'pictures', 'files'];
-const FX_OWNERS = { videos: 'FavouriteVideos', pictures: 'FavouriteImages', files: 'FavouriteFiles' };
-const FX_DATA_KEY = { videos: 'videos', pictures: 'pictures', files: 'files' };
+const FX_KINDS = { gifs: 'GIFs', videos: 'Videos', pictures: 'Pictures', files: 'Files', snippets: 'Texts' };
+const FX_ORDER = ['gifs', 'videos', 'pictures', 'files', 'snippets'];
+const FX_OWNERS = { videos: 'FavouriteVideos', pictures: 'FavouriteImages', files: 'FavouriteFiles', snippets: 'FavouriteSnippets' };
+const FX_DATA_KEY = { videos: 'videos', pictures: 'pictures', files: 'files', snippets: 'snippets' };
 
 const FX_CSS = `
 .fx-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 16px 10px;flex:0 0 auto}

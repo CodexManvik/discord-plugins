@@ -21,7 +21,7 @@
 const BACKUP_FORMAT = 1;
 const WEEK_MS = 7 * 24 * 60 * 60_000;
 const AUTO_KEEP = 8;
-const MEDIA = { videos: 'FavouriteVideos', pictures: 'FavouriteImages', files: 'FavouriteFiles' };
+const MEDIA = { videos: 'FavouriteVideos', pictures: 'FavouriteImages', files: 'FavouriteFiles', snippets: 'FavouriteSnippets' };
 
 /* ---------- the rules (pure, tested) ---------- */
 
@@ -45,6 +45,7 @@ function makeBackup({ gifs = {}, media = {}, categories = {}, at = Date.now() })
     videos: Array.isArray(media.videos) ? media.videos : [],
     pictures: Array.isArray(media.pictures) ? media.pictures : [],
     files: Array.isArray(media.files) ? media.files : [],
+    snippets: Array.isArray(media.snippets) ? media.snippets : [],
     categories: categories && typeof categories === 'object' ? categories : {}
   };
 }
@@ -236,7 +237,7 @@ module.exports = class FavouritesBackup {
       return b;
     };
     const now = this.now();
-    p(`Now: ${Object.keys(now.gifs).length} favourite GIFs, ${now.media.videos.length} videos, ${now.media.pictures.length} pictures, ${now.media.files.length} files, ${Object.values(now.categories).reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0)} categories.`);
+    p(`Now: ${Object.keys(now.gifs).length} favourite GIFs, ${now.media.videos.length} videos, ${now.media.pictures.length} pictures, ${now.media.files.length} files, ${now.media.snippets.length} texts, ${Object.values(now.categories).reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0)} categories.`);
     const last = this.setting('last', null);
     p(last ? `Last backup: ${new Date(last.at).toLocaleString()}${last.auto ? ' (automatic)' : ''}, ${last.gifs} GIFs. In ${this.folder()}.` : `No backup yet. They go in ${this.folder()}.`);
     const said = p('');
@@ -266,7 +267,7 @@ module.exports = class FavouritesBackup {
       try { data = JSON.parse(await file.text()); } catch { said.textContent = 'That file is not a backup (it is not JSON).'; return; }
       if (!isBackup(data)) { said.textContent = 'That file is not one of these backups.'; return; }
       const todo = plan(data, this.now());
-      const parts = [`${todo.gifs.length} GIF${todo.gifs.length === 1 ? '' : 's'} missing from your favourites`, ...Object.entries(todo.media).filter(([, l]) => l.length).map(([k, l]) => `${l.length} ${k}`), todo.categorised ? `${todo.categorised} category entries (${todo.newCategories} new categories)` : ''].filter(Boolean);
+      const parts = [`${todo.gifs.length} GIF${todo.gifs.length === 1 ? '' : 's'} missing from your favourites`, ...Object.entries(todo.media).filter(([, l]) => l.length).map(([k, l]) => `${l.length} ${k === 'snippets' ? 'texts' : k}`), todo.categorised ? `${todo.categorised} category entries (${todo.newCategories} new categories)` : ''].filter(Boolean);
       said.textContent = `Backup from ${new Date(data.at).toLocaleString()}: ${data.gifs.length} GIFs, ${data.videos.length} videos, ${data.pictures.length} pictures, ${data.files.length} files.`;
       if (!todo.gifs.length && !Object.values(todo.media).some((l) => l.length) && !todo.categorised) {
         confirm.textContent = 'You already have everything in it.';
