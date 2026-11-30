@@ -2,20 +2,20 @@
  * @name ReadItAll
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.0.1
- * @description One button above your servers that marks every unread channel as read. Asks before it does.
+ * @version 1.1.0
+ * @description One button under Home that marks every unread server channel as read. Direct messages too, only if you switch that on.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/ReadItAll
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/ReadItAll/ReadItAll.plugin.js
  */
 
 /*
- * A button above the server list. It marks every unread server channel and DM as read, after a second click to
- * confirm: the same as choosing "Mark as read" on each, all at once.
+ * A button under the home button. One click marks every unread server channel as read, the same as choosing "Mark as
+ * read" on each. Direct messages are left unread unless you switch them on in the settings.
  *
  * This is a client modification: Discord's terms do not allow those, so use it at your own discretion.
  */
 
-/* @shared family */
+/* @shared family rail */
 /*
  * Shared by every plugin of the family: the "Works with" part of its settings. It names the others, says which are on,
  * and links to each one's page. Nothing is ever downloaded or installed from here: that stays your own click and move.
@@ -168,6 +168,43 @@ function addFamily(box, self) {
   box.append(family);
   return box;
 }
+
+/*
+ * The family's buttons above the server list: one small stack under Discord's home button, shared by the plugins that
+ * have one, always in the same order whichever started first.
+ */
+
+const RAIL_CSS = `.cm-rail{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;margin:0 0 8px}
+.cm-rail-btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:48px;height:28px;margin:0;padding:0;border:0;border-radius:8px;font:700 10px/1 var(--font-primary,sans-serif);white-space:nowrap;cursor:pointer;transition:filter .15s,scale .1s}
+.cm-rail-btn:hover{filter:brightness(1.12)}
+.cm-rail-btn:active{scale:.95}`;
+
+/** Puts a button in the stack (making the stack under the home button when needed); true when it is there. */
+function addToRail(button, order) {
+  const home = document.querySelector('[data-list-item-id="guildsnav___home"]')?.closest('[class*="listItem"]');
+  if (!home?.parentElement) return false;
+  let rail = home.parentElement.querySelector(':scope > .cm-rail');
+  if (!rail) {
+    rail = document.createElement('div');
+    rail.className = 'cm-rail';
+    const style = document.createElement('style');
+    style.textContent = RAIL_CSS;
+    rail.append(style);
+    home.after(rail);
+  }
+  if (!rail.contains(button)) {
+    button.classList.add('cm-rail-btn');
+    button.style.order = String(order);
+    rail.append(button);
+  }
+  return true;
+}
+
+/** Takes this plugin's button out; the stack goes with the last one. */
+function removeFromRail(selector) {
+  for (const button of document.querySelectorAll(`.cm-rail > ${selector}`)) button.remove();
+  for (const rail of document.querySelectorAll('.cm-rail')) if (!rail.querySelector('.cm-rail-btn')) rail.remove();
+}
 /* @end shared */
 
 /** The channels with something unread, in the shape Discord's own bulk "mark as read" takes. */
@@ -196,6 +233,10 @@ module.exports = class ReadItAll {
     return typeof d?.dispatch === 'function' ? d : this.store('UserStore')?._dispatcher || null;
   }
 
+  includeDms() {
+    try { return BdApi.Data.load(this.meta.name, 'dms') === true; } catch { return false; }
+  }
+
   channels() {
     const ids = [];
     const guildChannels = this.store('GuildChannelStore');
@@ -203,7 +244,7 @@ module.exports = class ReadItAll {
       const all = guildChannels?.getChannels?.(guildId) || {};
       for (const list of [all.SELECTABLE, all.VOCAL]) for (const c of list || []) ids.push(c.channel.id);
     }
-    ids.push(...(this.store('PrivateChannelSortStore')?.getPrivateChannelIds?.() || []));
+    if (this.includeDms()) ids.push(...(this.store('PrivateChannelSortStore')?.getPrivateChannelIds?.() || []));
     return ids;
   }
 
@@ -227,37 +268,28 @@ module.exports = class ReadItAll {
   }
 
   place() {
-    const home = document.querySelector('[data-list-item-id="guildsnav___home"]');
-    const holder = home?.closest('[class*="listItem"]');
-    if (!holder || holder.parentElement.querySelector(':scope > .ra-button')) return;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'ra-button';
-    b.textContent = 'Read all';
-    let armed = 0;
-    b.addEventListener('click', () => {
-      if (armed) {
-        clearTimeout(armed);
-        armed = 0;
-        b.textContent = 'Read all';
-        this.readAll();
-        return;
-      }
-      b.textContent = 'Sure?';
-      armed = setTimeout(() => { armed = 0; b.textContent = 'Read all'; }, 4000);
-    });
-    holder.after(b);
+    if (!this.button) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ra-button';
+      b.textContent = 'Read all';
+      b.title = 'Mark everything as read';
+      b.addEventListener('click', () => this.readAll());
+      this.button = b;
+    }
+    addToRail(this.button, 2);
   }
 
   start() {
-    BdApi.DOM.addStyle(this.meta.name, '.ra-button{display:block;margin:0 auto 8px;width:48px;padding:4px 0;border:0;border-radius:8px;background:var(--background-secondary,#2b2d31);color:var(--text-normal,#dbdee1);font-size:10px;font-weight:700;cursor:pointer}.ra-button:hover{background:var(--brand-500,#5865f2);color:#fff}');
+    BdApi.DOM.addStyle(this.meta.name, '.ra-button{background:var(--background-secondary,#2b2d31);color:var(--text-normal,#dbdee1)}.ra-button:hover{background:var(--brand-500,#5865f2);color:#fff}');
     this.place();
     this.timer = setInterval(() => this.place(), 2000);
   }
 
   stop() {
     clearInterval(this.timer);
-    document.querySelectorAll('.ra-button').forEach((el) => el.remove());
+    removeFromRail('.ra-button');
+    this.button = null;
     try { BdApi.DOM.removeStyle(this.meta.name); } catch { /* nothing to remove */ }
   }
 
@@ -265,7 +297,14 @@ module.exports = class ReadItAll {
     const box = document.createElement('div');
     box.style.cssText = 'color: var(--text-normal); line-height: 1.5; padding: 8px 0';
     const p = (text) => { const el = document.createElement('p'); el.textContent = text; box.append(el); return el; };
-    p('The "Read all" button above your servers marks every unread channel and DM as read. It asks "Sure?" first, because this cannot be undone.');
+    p('The "Read all" button under the home button marks every unread server channel as read in one click. It cannot be undone.');
+    const line = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = this.includeDms();
+    check.addEventListener('change', () => BdApi.Data.save(this.meta.name, 'dms', check.checked));
+    line.append(check, document.createTextNode(' Also mark direct messages as read'));
+    box.append(line);
     return addFamily(box, this.meta.name);
   }
 };

@@ -4,8 +4,8 @@ A [BetterDiscord](https://betterdiscord.app) plugin. Mark everything as read at 
 
 ## What it does
 
-- A **Read all** button above your server list.
-- It asks **Sure?** first, since this cannot be undone.
+- A **Read all** button under the home button marks every unread server channel as read in one click. It cannot be undone.
+- **Direct messages stay unread** unless you switch them on in the settings.
 
 ## Install
 

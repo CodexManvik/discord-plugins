@@ -2,14 +2,14 @@
  * @name HomeBase
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.0.0
+ * @version 1.0.1
  * @description One screen for all of CodexManvik’s plugins: install the ones you want with a click, switch them on and off, update them, and get a setup suggested for your PC.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/HomeBase
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/HomeBase/HomeBase.plugin.js
  */
 
 /*
- * Open it with Ctrl+Alt+H, or the "Home" button above your servers. Nothing is installed or updated unless you click.
+ * Open it with Ctrl+Alt+H, or the "Home" button under Discord's home button. Nothing is installed or updated unless you click.
  * Every file it downloads comes from the plugins' own website and is checked against a fingerprint (SHA-256) written
  * into this file: a file that does not match is thrown away. That also means a newer version of a plugin than this
  * HomeBase knows is refused until HomeBase itself is updated.
@@ -17,7 +17,7 @@
  * This is a client modification: Discord's terms do not allow those, so use it at your own discretion.
  */
 
-/* @shared family */
+/* @shared family rail */
 /*
  * Shared by every plugin of the family: the "Works with" part of its settings. It names the others, says which are on,
  * and links to each one's page. Nothing is ever downloaded or installed from here: that stays your own click and move.
@@ -170,6 +170,43 @@ function addFamily(box, self) {
   box.append(family);
   return box;
 }
+
+/*
+ * The family's buttons above the server list: one small stack under Discord's home button, shared by the plugins that
+ * have one, always in the same order whichever started first.
+ */
+
+const RAIL_CSS = `.cm-rail{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;margin:0 0 8px}
+.cm-rail-btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:48px;height:28px;margin:0;padding:0;border:0;border-radius:8px;font:700 10px/1 var(--font-primary,sans-serif);white-space:nowrap;cursor:pointer;transition:filter .15s,scale .1s}
+.cm-rail-btn:hover{filter:brightness(1.12)}
+.cm-rail-btn:active{scale:.95}`;
+
+/** Puts a button in the stack (making the stack under the home button when needed); true when it is there. */
+function addToRail(button, order) {
+  const home = document.querySelector('[data-list-item-id="guildsnav___home"]')?.closest('[class*="listItem"]');
+  if (!home?.parentElement) return false;
+  let rail = home.parentElement.querySelector(':scope > .cm-rail');
+  if (!rail) {
+    rail = document.createElement('div');
+    rail.className = 'cm-rail';
+    const style = document.createElement('style');
+    style.textContent = RAIL_CSS;
+    rail.append(style);
+    home.after(rail);
+  }
+  if (!rail.contains(button)) {
+    button.classList.add('cm-rail-btn');
+    button.style.order = String(order);
+    rail.append(button);
+  }
+  return true;
+}
+
+/** Takes this plugin's button out; the stack goes with the last one. */
+function removeFromRail(selector) {
+  for (const button of document.querySelectorAll(`.cm-rail > ${selector}`)) button.remove();
+  for (const rail of document.querySelectorAll('.cm-rail')) if (!rail.querySelector('.cm-rail-btn')) rail.remove();
+}
 /* @end shared */
 
 const DOWNLOADS = 'https://codexmanvik.github.io/discord-plugins/download/';
@@ -189,7 +226,7 @@ const CATALOGUE = [
   { name: 'MediaViewer', version: '1.0.1', group: 'tools', what: 'pictures, avatars and banners at full size', sha256: 'e0071dbe6539da2480c2425a6fde359111826f3d6aa4458d7bce14ee52162c98' },
   { name: 'PlayerControls', version: '1.0.1', group: 'tools', what: 'speed, loop and pop-out for videos', sha256: 'eaa13a99525fe61e3281784e688d342224e32dfe9c4d10c4f8ee49f4b34fedfb' },
   { name: 'FolderPictures', version: '1.0.1', group: 'tools', what: 'send pictures from a folder', sha256: 'bbfc83fa3827eb8f6990556a7693fa08a14315c518d4a54bc5bd01c35b1e9343' },
-  { name: 'ReadItAll', version: '1.0.1', group: 'tools', what: 'mark everything as read', sha256: 'e2a4163a4cd43792f6d7bd0eafa3acd748e79d48d6aec891a32db234d57d5788' },
+  { name: 'ReadItAll', version: '1.1.0', group: 'tools', what: 'mark everything as read', sha256: '1735d241260db2265fba8ba17b23acfebc38dee5c44910604c0789c2f0fb493d' },
   { name: 'NoTelemetry', version: '1.0.1', group: 'tools', what: 'stop usage tracking', sha256: 'ecc8f6a10ecf07298264f28e3d3c0b2b028de457a5c01574e30ae672847db6b0' },
   { name: 'HideLockedEmojis', version: '1.0.1', group: 'tools', what: 'hide what you cannot send', sha256: '36c56843f4eac01ba21035257771737b86be55788594e076ef2d33c40976c810' },
   { name: 'SmoothDiscord', version: '1.1.0', group: 'tools', what: 'soft animations', sha256: '819a814a1360fe6aa056daf6baee6892c4ba51dfe94999fcaff6a4c9e308da4e' },
@@ -496,16 +533,17 @@ module.exports = class HomeBase {
   }
 
   place() {
-    const holder = document.querySelector('[data-list-item-id="guildsnav___home"]')?.closest('[class*="listItem"]');
-    if (!holder || holder.parentElement.querySelector(':scope > .hb-open')) return;
-    const b = this.button('Home', () => this.open());
-    b.className = 'hb-open';
-    b.title = 'HomeBase (Ctrl+Alt+H)';
-    holder.after(b);
+    if (!this.homeButton) {
+      const b = this.button('Home', () => this.open());
+      b.className = 'hb-open';
+      b.title = 'HomeBase (Ctrl+Alt+H)';
+      this.homeButton = b;
+    }
+    addToRail(this.homeButton, 1);
   }
 
   start() {
-    BdApi.DOM.addStyle(this.meta.name, `.hb-open{display:block;margin:0 auto 8px;width:48px;padding:4px 0;border:0;border-radius:8px;background:#9bbc0f;color:#0f380f;font-size:10px;font-weight:800;cursor:pointer}
+    BdApi.DOM.addStyle(this.meta.name, `.hb-open{background:#9bbc0f;color:#0f380f}
 @keyframes hb-in{from{opacity:0;scale:.96;translate:0 10px}}@keyframes hb-fade{from{opacity:0}}
 .hb-shade{position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;animation:hb-fade .15s}
 .hb-panel{width:min(760px,94vw);height:min(660px,88vh);display:flex;flex-direction:column;overflow:hidden;border-radius:16px;background:var(--background-primary,#313338);color:var(--text-normal,#dbdee1);box-shadow:0 20px 60px rgba(0,0,0,.55);font:14px/1.4 var(--font-primary,sans-serif);animation:hb-in .28s cubic-bezier(.2,.9,.3,1)}
@@ -543,7 +581,8 @@ module.exports = class HomeBase {
     clearInterval(this.timer);
     document.removeEventListener('keydown', this.onKey, true);
     this.close();
-    document.querySelectorAll('.hb-open').forEach((el) => el.remove());
+    removeFromRail('.hb-open');
+    this.homeButton = null;
     try { BdApi.DOM.removeStyle(this.meta.name); } catch { /* nothing to remove */ }
   }
 
