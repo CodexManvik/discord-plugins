@@ -253,7 +253,7 @@ const CATALOGUE = [
   { name: 'ReadItAll', version: '1.1.0', group: 'tools', what: 'mark everything as read', sha256: '5138f2502fd910a1d772e4d53b7224a41d9897d3d1c811204d8c661212aba31c' },
   { name: 'NoTelemetry', version: '1.0.1', group: 'tools', what: 'stop usage tracking', sha256: 'ecc8f6a10ecf07298264f28e3d3c0b2b028de457a5c01574e30ae672847db6b0' },
   { name: 'HideLockedEmojis', version: '1.0.1', group: 'tools', what: 'hide what you cannot send', sha256: '36c56843f4eac01ba21035257771737b86be55788594e076ef2d33c40976c810' },
-  { name: 'SmoothDiscord', version: '1.1.0', group: 'tools', what: 'soft animations', sha256: '819a814a1360fe6aa056daf6baee6892c4ba51dfe94999fcaff6a4c9e308da4e' },
+  { name: 'SmoothDiscord', version: '1.2.0', group: 'tools', what: 'soft animations', sha256: 'eaf687db2753cb1d1fc7b7a7a1353a66d1fa66db35118a2e723473f6df3827f7' },
   { name: 'ScreenshotMode', version: '1.0.0', group: 'tools', what: 'blur who is who before sharing', sha256: 'e3c2046489d7c961f59e1fa8c54954c2797909f1a476c0fc1f7204af4928ef7f' }
 ];
 /* @end catalogue */

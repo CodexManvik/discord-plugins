@@ -2,17 +2,17 @@
  * @name SmoothDiscord
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.1.0
- * @description Springy animations: menus and pop-ups grow from where you clicked, only messages that have really just arrived slide in, and buttons give under your finger. Respects reduced motion.
+ * @version 1.2.0
+ * @description Springy animations: right-click menus and tooltips grow from where you clicked, and only messages that have really just arrived slide in. Respects reduced motion.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/SmoothDiscord
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/SmoothDiscord/SmoothDiscord.plugin.js
  */
 
 /*
- * Menus and pop-ups spring out of the point you clicked. A message slides up only when it has really just been written
- * (its number says when), so scrolling back or changing channel moves nothing. Buttons give a little when pressed. Only
- * scale, position and opacity are animated, which the graphics card does cheaply; none of it when your system is set to
- * reduce motion.
+ * Right-click menus and tooltips spring out of the point you clicked. A message slides up only when it has really just
+ * been written (its number says when), so scrolling back or changing channel moves nothing. Windows, drop-downs and
+ * buttons are left alone: animating them stopped some of Discord's own drop-downs from opening. Nothing moves when your
+ * system is set to reduce motion.
  *
  * This is a client modification: Discord's terms do not allow those, so use it at your own discretion.
  */
@@ -203,7 +203,8 @@ function originIn(box, point) {
   return `${within(point.x - box.left, box.width)}px ${within(point.y - box.top, box.height)}px`;
 }
 
-const POPS = '[role="menu"], [role="dialog"], [class*="userPopout"], [class*="tooltip_"]';
+// only things Discord does not measure or press while they appear: no windows, drop-downs or buttons
+const POPS = '[role="menu"], [class*="tooltip_"]';
 
 const motion = () => `@media (prefers-reduced-motion: no-preference) {
 :root { --sd-spring: ${springEasing()}; }
@@ -212,8 +213,6 @@ const motion = () => `@media (prefers-reduced-motion: no-preference) {
 @keyframes sd-rise { from { translate: 0 14px; } }
 ${POPS} { animation: sd-pop .42s var(--sd-spring) backwards, sd-fade .12s linear backwards; }
 li.sd-new { animation: sd-rise .45s var(--sd-spring) backwards, sd-fade .18s linear backwards; }
-button, [role="button"] { transition: scale .18s var(--sd-spring); }
-button:active, [role="button"]:active { scale: .96; }
 }`;
 
 /* ---------- the plugin ---------- */
@@ -262,9 +261,9 @@ module.exports = class SmoothDiscord {
     const box = document.createElement('div');
     box.style.cssText = 'color: var(--text-normal); line-height: 1.5; padding: 8px 0';
     const p = (text) => { const el = document.createElement('p'); el.textContent = text; box.append(el); return el; };
-    p('Menus and pop-ups spring from where you clicked, new messages slide in and buttons give when pressed. Nothing moves when your system is set to reduce motion.');
+    p('Right-click menus and tooltips spring from where you clicked, and new messages slide in. Nothing moves when your system is set to reduce motion.');
     return addFamily(box, this.meta.name);
   }
 };
 
-Object.assign(module.exports, { springEasing, writtenAt, isFresh, originIn });
+Object.assign(module.exports, { springEasing, writtenAt, isFresh, originIn, motion });

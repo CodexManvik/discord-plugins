@@ -4,7 +4,7 @@ A [BetterDiscord](https://betterdiscord.app) plugin. Soft animations.
 
 ## What it does
 
-- Menus and pop-ups spring from where you clicked, and buttons give when pressed.
+- Right-click menus and tooltips spring from where you clicked. Windows, drop-downs and buttons are left alone.
 - Only a message that has really just been written slides in: scrolling back or changing channel moves nothing.
 - Nothing moves when your system is set to reduce motion.
 

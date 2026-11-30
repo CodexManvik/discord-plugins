@@ -24,3 +24,7 @@ test('pop-ups grow from the click, never from outside themselves', () => {
   assert.equal(P.originIn(box, { x: 150, y: 120 }), '50px 20px');
   assert.equal(P.originIn(box, { x: 0, y: 999 }), '0px 300px');
 });
+
+test('windows, drop-downs and buttons are never animated (it stopped drop-downs opening)', () => {
+  assert.doesNotMatch(P.motion(), /role="dialog"|role="button"|role="listbox"|userPopout|button/);
+});
