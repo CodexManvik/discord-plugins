@@ -10,7 +10,7 @@ import { plugins } from '../data/plugins';
 import { href } from '../data/paths';
 
 // The select screen holds the favourites family; the toolbox is a list of its own below.
-const family = plugins.filter((p) => !p.group);
+const family = plugins.filter((p) => p.group !== 'tools'); // HomeBase first, then the favourites
 const tools = plugins.filter((p) => p.group === 'tools');
 const title = 'Better favourites for Discord';
 let n = 0;

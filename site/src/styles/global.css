@@ -540,7 +540,7 @@ td a { overflow-wrap: normal; }
   /* The menu becomes a shelf of cartridges: sprites in a row, the bar gliding sideways. */
   .menu { padding: 8px; }
   .menu-list, .rows { flex: none; }
-  .rows { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); }
+  .rows { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); }
   .row { justify-content: center; padding: 0; height: 48px; flex: none; }
   .row .sprite { width: 24px; height: 24px; }
   .row-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
