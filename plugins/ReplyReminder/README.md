@@ -5,7 +5,7 @@ A [BetterDiscord](https://betterdiscord.app) plugin. See which direct messages y
 ## What it does
 
 - A **reply?** mark on a direct message when they wrote last and you have not answered. Choose how long it waits: at once, an hour (the default), 6 hours, a day or 3 days.
-- Click the mark to dismiss it until they write again. The settings list who is waiting.
+- The mark goes when you answer or click it, or once you have opened the conversation 3 times without answering. It comes back when they write again. The settings list who is waiting.
 - One-to-one conversations with people only: no groups, servers or bots.
 
 ## What it does not do

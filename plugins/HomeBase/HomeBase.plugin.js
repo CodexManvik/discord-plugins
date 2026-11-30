@@ -176,14 +176,37 @@ function addFamily(box, self) {
  * have one, always in the same order whichever started first.
  */
 
-const RAIL_CSS = `.cm-rail{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;margin:0 0 8px}
-.cm-rail-btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:48px;height:28px;margin:0;padding:0;border:0;border-radius:8px;font:700 10px/1 var(--font-primary,sans-serif);white-space:nowrap;cursor:pointer;transition:filter .15s,scale .1s}
-.cm-rail-btn:hover{filter:brightness(1.12)}
-.cm-rail-btn:active{scale:.95}`;
+const RAIL_CSS = `.cm-rail{display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:100%;box-sizing:border-box;margin:8px 0}
+.cm-rail-btn{display:flex;flex:0 0 auto;align-items:center;justify-content:center;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:12px;cursor:pointer;transition:border-radius .15s,filter .15s,scale .1s}
+.cm-rail-btn:hover{border-radius:16px;filter:brightness(1.12)}
+.cm-rail-btn:active{scale:.94}
+.cm-rail-btn svg{display:block;border-radius:inherit}`;
+
+/** Makes the buttons exactly as big as Discord's home icon, and puts them straight under it. */
+function alignRail(rail, icon) {
+  const want = icon.getBoundingClientRect();
+  const have = rail.getBoundingClientRect();
+  if (!want.width || !have.width) return;
+  // a stack left over from an older version keeps its old styling: bring it up to date
+  const style = rail.querySelector(':scope > style');
+  if (style && style.textContent !== RAIL_CSS) style.textContent = RAIL_CSS;
+  // its own padding is part of where it is now: measured from the stack's left edge
+  const left = `${Math.max(0, Math.round(want.left - have.left))}px`;
+  if (rail.style.paddingLeft !== left) rail.style.paddingLeft = left;
+  for (const b of rail.querySelectorAll(':scope > .cm-rail-btn')) {
+    b.style.width = `${Math.round(want.width)}px`;
+    b.style.height = `${Math.round(want.height)}px`;
+  }
+  // eight pixels under the icon, whatever room Discord's own list leaves around it
+  const tops = [...rail.querySelectorAll(':scope > .cm-rail-btn')].map((x) => x.getBoundingClientRect().top);
+  const off = tops.length ? Math.round(want.bottom + 8 - Math.min(...tops)) : 0;
+  if (Math.abs(off) > 1) rail.style.marginTop = `${(Number.parseFloat(getComputedStyle(rail).marginTop) || 0) + off}px`;
+}
 
 /** Puts a button in the stack (making the stack under the home button when needed); true when it is there. */
 function addToRail(button, order) {
-  const home = document.querySelector('[data-list-item-id="guildsnav___home"]')?.closest('[class*="listItem"]');
+  const icon = document.querySelector('[data-list-item-id="guildsnav___home"]');
+  const home = icon?.closest('[class*="listItem"]');
   if (!home?.parentElement) return false;
   let rail = home.parentElement.querySelector(':scope > .cm-rail');
   if (!rail) {
@@ -199,6 +222,7 @@ function addToRail(button, order) {
     button.style.order = String(order);
     rail.append(button);
   }
+  alignRail(rail, icon);
   return true;
 }
 
@@ -221,12 +245,12 @@ const CATALOGUE = [
   { name: 'FavouriteFiles', version: '1.1.1', group: 'favourites', what: 'favourite files and audio', sha256: '01c417c3db4a1315234fe707daf0569db71f77a7ca6407b763b7568ec2faf671' },
   { name: 'FavouriteSnippets', version: '1.0.1', group: 'favourites', what: 'texts you send often', sha256: 'f2c8ef9a2e8435aee9ff84bed489f65d5e26bd5ec87571b72dd8e210257f876e' },
   { name: 'FavouritesBackup', version: '1.1.1', group: 'favourites', what: 'backups of all of it', sha256: 'bffc933306b9964f52ac435b6a6bbeb327802fcebf7b116575e8e750820e827e' },
-  { name: 'ReplyReminder', version: '1.0.1', group: 'favourites', what: 'DMs you have not answered', sha256: 'c7890561837277648e2f78d635c1937689b97c4961f85bfa1edae98f0f346ee7' },
+  { name: 'ReplyReminder', version: '1.1.0', group: 'favourites', what: 'DMs you have not answered', sha256: '7c210ee0a21400509ee9003ef02fbba2d7acc58afaaa1ddbca3d510848658605' },
   { name: 'LocalTimestamps', version: '1.1.1', group: 'favourites', what: 'times in your own zone', sha256: '34e95e5902ae81bcd9c95894e4acd75fcbb18061703007cf8089b36ab246cd39' },
   { name: 'MediaViewer', version: '1.0.1', group: 'tools', what: 'pictures, avatars and banners at full size', sha256: 'e0071dbe6539da2480c2425a6fde359111826f3d6aa4458d7bce14ee52162c98' },
   { name: 'PlayerControls', version: '1.1.0', group: 'tools', what: 'speed, loop and pop-out for videos', sha256: 'a1af871051334d3c46e6f989ff6224f0ecc0d263197d4346adfda7fc2816417f' },
   { name: 'FolderPictures', version: '1.0.1', group: 'tools', what: 'send pictures from a folder', sha256: 'bbfc83fa3827eb8f6990556a7693fa08a14315c518d4a54bc5bd01c35b1e9343' },
-  { name: 'ReadItAll', version: '1.1.0', group: 'tools', what: 'mark everything as read', sha256: '1735d241260db2265fba8ba17b23acfebc38dee5c44910604c0789c2f0fb493d' },
+  { name: 'ReadItAll', version: '1.1.0', group: 'tools', what: 'mark everything as read', sha256: '757f9a2bb7908182c6ad99ed71cde4f2a7fa65340544ed74a0a9eb61e7d97a7a' },
   { name: 'NoTelemetry', version: '1.0.1', group: 'tools', what: 'stop usage tracking', sha256: 'ecc8f6a10ecf07298264f28e3d3c0b2b028de457a5c01574e30ae672847db6b0' },
   { name: 'HideLockedEmojis', version: '1.0.1', group: 'tools', what: 'hide what you cannot send', sha256: '36c56843f4eac01ba21035257771737b86be55788594e076ef2d33c40976c810' },
   { name: 'SmoothDiscord', version: '1.1.0', group: 'tools', what: 'soft animations', sha256: '819a814a1360fe6aa056daf6baee6892c4ba51dfe94999fcaff6a4c9e308da4e' },
@@ -534,8 +558,10 @@ module.exports = class HomeBase {
 
   place() {
     if (!this.homeButton) {
-      const b = this.button('Home', () => this.open());
+      const b = this.button('', () => this.open());
       b.className = 'hb-open';
+      b.setAttribute('aria-label', 'HomeBase');
+      b.append(familyIcon('HomeBase', '100%'));
       b.title = 'HomeBase (Ctrl+Alt+H)';
       this.homeButton = b;
     }
@@ -543,7 +569,7 @@ module.exports = class HomeBase {
   }
 
   start() {
-    BdApi.DOM.addStyle(this.meta.name, `.hb-open{background:#9bbc0f;color:#0f380f}
+    BdApi.DOM.addStyle(this.meta.name, `.hb-open{background:#9bbc0f}
 @keyframes hb-in{from{opacity:0;scale:.96;translate:0 10px}}@keyframes hb-fade{from{opacity:0}}
 .hb-shade{position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;animation:hb-fade .15s}
 .hb-panel{width:min(760px,94vw);height:min(660px,88vh);display:flex;flex-direction:column;overflow:hidden;border-radius:16px;background:var(--background-primary,#313338);color:var(--text-normal,#dbdee1);box-shadow:0 20px 60px rgba(0,0,0,.55);font:14px/1.4 var(--font-primary,sans-serif);animation:hb-in .28s cubic-bezier(.2,.9,.3,1)}

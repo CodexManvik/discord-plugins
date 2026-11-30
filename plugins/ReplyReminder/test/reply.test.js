@@ -32,3 +32,14 @@ test('very old conversations are forgotten', () => {
   assert.deepEqual(P.prune(s, 61 * 24 * H), {});
   assert.equal(P.ago(90 * 60_000), '2 h');
 });
+
+test('the third time you open it without answering, the mark goes until they write again', () => {
+  let s = P.noteMessage({}, msg('a', false, 0));
+  s = P.noteOpen(P.noteOpen(s, 'a'), 'a');
+  assert.equal(P.waiting(s, 2 * H, H).length, 1);
+  assert.equal(P.noteMessage(s, msg('a', false, 0)), s, 'seeing the same message again keeps the count');
+  s = P.noteOpen(s, 'a');
+  assert.deepEqual(P.waiting(s, 2 * H, H), []);
+  s = P.noteMessage(s, msg('a', false, 3 * H));
+  assert.equal(P.waiting(s, 5 * H, H).length, 1);
+});

@@ -2,7 +2,7 @@
  * @name ReplyReminder
  * @author CodexManvik
  * @authorLink https://github.com/CodexManvik
- * @version 1.0.1
+ * @version 1.1.0
  * @description Marks the direct messages you have not answered: when they wrote last, a "reply?" mark shows on that conversation after a while. Everything stays on your computer.
  * @website https://github.com/CodexManvik/discord-plugins/tree/main/plugins/ReplyReminder
  * @source https://github.com/CodexManvik/discord-plugins/blob/main/plugins/ReplyReminder/ReplyReminder.plugin.js
@@ -176,6 +176,7 @@ const HOUR = 60 * 60_000;
 const WAITS = [[0, 'at once'], [HOUR, 'after an hour'], [6 * HOUR, 'after 6 hours'], [24 * HOUR, 'after a day'], [72 * HOUR, 'after 3 days']];
 const FORGET_MS = 60 * 24 * HOUR;
 const KEEP_MAX = 500;
+const OPENS_TO_DISMISS = 3;
 
 /* ---------- the rules (pure, tested) ---------- */
 
@@ -204,6 +205,14 @@ function dismiss(state, channel) {
 /** Old and surplus conversations forgotten, newest kept. */
 function prune(state, now) {
   return Object.fromEntries(Object.entries(state).filter(([, c]) => now - c.at < FORGET_MS).sort((a, b) => b[1].at - a[1].at).slice(0, KEEP_MAX));
+}
+
+/** You looked at a waiting conversation; the third time without answering, its mark goes until they write again. */
+function noteOpen(state, channel) {
+  const c = state[channel];
+  if (!c || c.mine || c.done) return state;
+  const opens = (c.opens || 0) + 1;
+  return { ...state, [channel]: { ...c, opens, done: opens >= OPENS_TO_DISMISS } };
 }
 
 function ago(ms) {
@@ -313,6 +322,18 @@ module.exports = class ReplyReminder {
     }
   }
 
+  /** Counts each time you go into a conversation (only which one is open is read, nothing in it). */
+  watchOpen() {
+    const now = this.store('SelectedChannelStore')?.getChannelId?.() || '';
+    if (now === this.openChannel) return;
+    this.openChannel = now;
+    // only an open while the mark was showing counts
+    if (!waiting(this.state, Date.now(), this.wait()).some((c) => c.channel === now)) return;
+    this.state = noteOpen(this.state, now);
+    this.save('state', this.state);
+    this.mark();
+  }
+
   tick() {
     this.look();
     if (this.dirty) {
@@ -332,12 +353,15 @@ module.exports = class ReplyReminder {
     };
     this.dispatcher = this.findDispatcher();
     this.dispatcher?.subscribe('MESSAGE_CREATE', this.onMessage);
+    this.openChannel = this.store('SelectedChannelStore')?.getChannelId?.() || '';
     this.tick();
     this.timer = setInterval(() => this.tick(), 3000);
+    this.opens = setInterval(() => this.watchOpen(), 500);
   }
 
   stop() {
     clearInterval(this.timer);
+    clearInterval(this.opens);
     this.dispatcher?.unsubscribe?.('MESSAGE_CREATE', this.onMessage);
     if (this.dirty) this.save('state', this.state);
     document.querySelectorAll('.rr-mark').forEach((el) => el.remove());
@@ -348,7 +372,7 @@ module.exports = class ReplyReminder {
     const box = document.createElement('div');
     box.style.cssText = 'color: var(--text-normal); line-height: 1.5; padding: 8px 0';
     const p = (text) => { const el = document.createElement('p'); el.textContent = text; box.append(el); return el; };
-    p('A "reply?" mark shows on a direct message when they wrote last and you have not answered. Click the mark to dismiss it until they write again. No message text is kept, and nothing is asked of Discord’s servers, so it knows about conversations that had a message (or that you opened) since you switched it on.');
+    p('A "reply?" mark shows on a direct message when they wrote last and you have not answered. The mark goes when you answer, when you click it, or once you have opened the conversation 3 times without answering; it comes back when they write again. No message text is kept, and nothing is asked of Discord’s servers, so it knows about conversations that had a message (or that you opened) since you switched it on.');
     const label = p('Show the mark ');
     const pick = document.createElement('select');
     pick.style.cssText = 'padding: 4px';
@@ -372,4 +396,4 @@ module.exports = class ReplyReminder {
 };
 
 // the rules above, for the tests (node --test); BetterDiscord only uses the class
-Object.assign(module.exports, { noteMessage, waiting, dismiss, prune, ago });
+Object.assign(module.exports, { noteMessage, noteOpen, waiting, dismiss, prune, ago });
