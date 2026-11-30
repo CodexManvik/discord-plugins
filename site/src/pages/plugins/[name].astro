@@ -33,7 +33,7 @@ const { plugin, previous, next } = Astro.props;
       </nav>
       <main id="main" class="cart">
         <header class="cart-head win">
-          <div class="stage"><Scene /><span class="stage-shadow"></span><Sprite name={plugin.sprite} class="big-sprite" /></div>
+          <div class="stage"><Scene seed={plugins.findIndex((p) => p.name === plugin.name)} id="scene" /><span class="stage-shadow"></span><Sprite name={plugin.sprite} class="big-sprite" /></div>
           <div class="cart-head-body">
             <h1><Name name={plugin.name} /></h1>
             <p class="pane-pitch">{plugin.pitch} <span class="version">v{plugin.version}</span></p>

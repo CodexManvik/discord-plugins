@@ -1,20 +1,34 @@
 ---
-// The cartridge stage: stepped hills and drifting clouds, authored in four greens.
+// The cartridge stage: a dithered sky, drifting clouds and shaded stepped hills in four greens.
+// Each cartridge gets its own skyline.
+interface Props { seed: number; id: string }
+const { seed, id } = Astro.props;
+
 const step = 4;
+const turn = (list: number[]) => list.map((_, i) => list[(i + seed * 5) % list.length]);
 function ridge(base: number, peaks: number[]) {
   let d = `M0 48V${base - peaks[0]}`;
   peaks.forEach((p, i) => (d += `V${base - p}H${(i + 1) * step}`));
   return d + 'V48z';
 }
-const far = [2, 4, 6, 8, 10, 12, 14, 16, 14, 12, 10, 8, 6, 6, 8, 10, 8, 6, 4, 4, 6, 8, 10, 12, 14, 16, 18, 20, 18, 16, 14, 12, 10, 8, 8, 10, 12, 10, 8, 6];
-const near = [8, 8, 6, 6, 4, 4, 2, 2, 2, 4, 4, 6, 6, 8, 8, 8, 6, 4, 4, 2, 2, 2, 2, 4, 4, 4, 6, 6, 6, 8, 10, 10, 8, 6, 6, 4, 4, 4, 2, 2];
-const cloud = 'M4 0h6v2h4v2h4v2h2v2H0V6h2V4h2z';
+const far = turn([2, 4, 6, 8, 10, 12, 14, 16, 14, 12, 10, 8, 6, 6, 8, 10, 8, 6, 4, 4, 6, 8, 10, 12, 14, 16, 18, 20, 18, 16, 14, 12, 10, 8, 8, 10, 12, 10, 8, 6]);
+const near = turn([8, 8, 6, 6, 4, 4, 2, 2, 2, 4, 4, 6, 6, 8, 8, 8, 6, 4, 4, 2, 2, 2, 2, 4, 4, 4, 6, 6, 6, 8, 10, 10, 8, 6, 6, 4, 4, 4, 2, 2]);
+const cloud = 'M4 0h6v2h4v2h2v2H0V4h2V2h2z';
 ---
+<span class="sky" aria-hidden="true"><i></i><i></i><i></i></span>
+{['cloud cloud-a', 'cloud cloud-b'].map((cls) => (
+  <svg class={cls} viewBox="0 0 16 6" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d={cloud} fill="var(--mid)" /></svg>
+))}
 <svg class="scene" viewBox="0 0 160 48" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
-  <g class="cloud cloud-a"><path d={cloud} transform="translate(14 6)" fill="var(--mid)" /></g>
-  <g class="cloud cloud-b"><path d={cloud} transform="translate(116 12)" fill="var(--mid)" /></g>
+  <defs>
+    <pattern id={`${id}-far`} width="2" height="2" patternUnits="userSpaceOnUse"><path d="M0 0h1v1H0zM1 1h1v1H1z" fill="var(--shade)" /></pattern>
+    <pattern id={`${id}-near`} width="2" height="2" patternUnits="userSpaceOnUse"><path d="M0 0h1v1H0zM1 1h1v1H1z" fill="var(--fg)" /></pattern>
+  </defs>
   <path d={ridge(38, far)} fill="var(--mid)" />
+  <path d={ridge(46, far)} fill={`url(#${id}-far)`} />
   <path d={ridge(46, near)} fill="var(--shade)" />
+  <path d={ridge(50, near)} fill={`url(#${id}-near)`} />
   <path d="M0 44h160v4H0z" fill="var(--fg)" />
   <path d="M6 45h2v1H6zM22 46h3v1h-3zM47 45h2v1h-2zM70 46h2v1h-2zM96 45h3v1h-3zM121 46h2v1h-2zM144 45h2v1h-2z" fill="var(--mid)" />
+  <path d="M42 43h1v1h-1zM44 42h1v2h-1zM58 43h1v1h-1zM60 42h1v2h-1zM108 43h1v1h-1zM110 42h1v2h-1zM116 43h1v1h-1z" fill="var(--fg)" />
 </svg>

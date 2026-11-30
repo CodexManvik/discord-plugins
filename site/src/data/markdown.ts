@@ -20,7 +20,8 @@ function render(markdown: string, plugin: Plugin, shift: number) {
       if (token.type === 'heading') token.depth = Math.min(6, token.depth + shift);
     },
   });
-  return (marked.parse(markdown) as string)
+  return (marked.parse(markdown.replace(/^(#+) License$/gm, '$1 Licence')) as string)
+    .replaceAll('©', '<span class="copy">©</span>')
     .replace(/<table>/g, '<div class="table-scroll" tabindex="0"><table>')
     .replace(/<\/table>/g, '</table></div>')
     .replaceAll(`<a href="${href('download/')}`, `<a download href="${href('download/')}`);

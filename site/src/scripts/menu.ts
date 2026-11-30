@@ -35,11 +35,17 @@ function mark() {
   place();
 }
 
+let leaving = 0;
+
 function choose(index: number) {
   const next = (index + rows.length) % rows.length;
   if (next === current) return;
   const direction = next > current ? 1 : -1;
-  panes[current].classList.remove('enter');
+  const old = panes[current];
+  for (const p of panes) p.classList.remove('enter', 'leaving');
+  old.classList.add('leaving');
+  clearTimeout(leaving);
+  leaving = window.setTimeout(() => old.classList.remove('leaving'), 450);
   current = next;
   pane().classList.remove('enter');
   pane().style.setProperty('--from', `${direction * 24}px`);

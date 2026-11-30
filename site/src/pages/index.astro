@@ -24,7 +24,7 @@ const parts = [
   { part: 'all', plugin: 'FavouritesBackup', text: 'copies all of it to one file' },
   { part: 'chat', plugin: 'LocalTimestamps', text: 'works in the chat, not the picker' },
 ];
-const tiles = ['star', 'picture', 'clock', 'video', 'folder', 'floppy'] as const;
+const tiles = ['clock', 'picture', 'star', 'video', 'folder', 'floppy'] as const;
 const careful = [
   ['Your data', 'Nothing is collected or sent anywhere'],
   ['Tidy-up of dead GIFs', 'Off until you switch it on'],
@@ -73,7 +73,7 @@ const careful = [
         {plugins.map((p, i) => (
           <article class:list={['pane', { 'is-active': i === 0 }]} data-pane={p.name}>
             <div class="stage">
-              <Scene />
+              <Scene seed={i} id={`scene-${p.name}`} />
               <span class="stage-shadow"></span>
               <Sprite name={p.sprite} class="big-sprite" />
             </div>

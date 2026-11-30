@@ -4,7 +4,7 @@ import '@fontsource/silkscreen/latin-700.css';
 import '@fontsource/pixelify-sans/latin-400.css';
 import '@fontsource/pixelify-sans/latin-700.css';
 import '../styles/global.css';
-import { ditherKeyframes } from '../data/dither';
+import { ditherKeyframes, ditherVars } from '../data/dither';
 import { sprites, spritePaths } from '../data/sprites';
 interface Props { title: string; description: string }
 const { title, description } = Astro.props;
@@ -28,7 +28,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta name="theme-color" content="#9bbc0f" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0f380f" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href={`data:image/svg+xml,${encodeURIComponent(icon)}`} />
-    <style is:inline set:html={ditherKeyframes()}></style>
+    <style is:inline set:html={ditherVars() + ditherKeyframes()}></style>
     <script is:inline>
       // Power on once per visit, never for a deep link or reduced motion.
       try {
