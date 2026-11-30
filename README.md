@@ -14,8 +14,12 @@ images and files.
 | [FavouriteVideos](plugins/FavouriteVideos) | Favourite videos like GIFs, in a Videos tab. |
 | [FavouriteImages](plugins/FavouriteImages) | Favourite pictures like GIFs, in a Pictures tab. |
 | [FavouriteFiles](plugins/FavouriteFiles) | Favourite files and sound clips, in a Files tab. |
+| [FavouriteSnippets](plugins/FavouriteSnippets) | The texts you send often, on a Texts tab. |
+| [ReplyReminder](plugins/ReplyReminder) | Marks the DMs you have not answered. |
 | [FavouritesBackup](plugins/FavouritesBackup) | Weekly and on-demand backups of all your favourites and categories. |
 | [LocalTimestamps](plugins/LocalTimestamps) | Times written in messages ("8pm EST") shown in your own time zone. |
+
+**New to BetterDiscord?** [Start here](https://codexmanvik.github.io/discord-plugins/start/).
 
 ## Install a plugin
 

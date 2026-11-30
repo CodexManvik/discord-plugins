@@ -8,11 +8,13 @@ const read = (name: string, file: string) => readFileSync(resolve(root, name, fi
 
 const list: { name: string; sprite: SpriteName; pitch: string; topic: string; adds: [string, string] }[] = [
   { name: 'FastFavourites', sprite: 'star', pitch: 'Your favourite GIFs load fast.', topic: 'Faster favorite GIFs', adds: ['Previews at the size shown: about a fifth of the data', 'An optional tidy-up for GIFs that no longer load'] },
-  { name: 'FavouriteCategories', sprite: 'folder', pitch: 'Your own categories for favourites.', topic: 'Favorite GIF categories', adds: ['Category chips under Search Favorites', 'A bigger view for sorting: Ctrl+Alt+G'] },
+  { name: 'FavouriteCategories', sprite: 'folder', pitch: 'Your own categories for favourites.', topic: 'Favorite GIF categories', adds: ['Category chips under Search Favorites', 'Share a category as a pack friends can add'] },
   { name: 'FavouriteVideos', sprite: 'video', pitch: 'Favourite videos the way you favourite GIFs.', topic: 'Favorite videos', adds: ['Discord’s own star on videos in chats', 'A Videos tab under Favorites that sends them'] },
   { name: 'FavouriteImages', sprite: 'picture', pitch: 'Favourite pictures the way you favourite GIFs.', topic: 'Favorite images', adds: ['Discord’s own star on pictures in chats', 'A Pictures tab under Favorites that sends them'] },
   { name: 'FavouriteFiles', sprite: 'file', pitch: 'Favourite files and sound clips.', topic: 'Favorite files and audio', adds: ['A star on any file or audio attachment', 'A Files tab under Favorites that sends them again'] },
+  { name: 'FavouriteSnippets', sprite: 'bubble', pitch: 'The texts you send often, one click away.', topic: 'Saved text snippets', adds: ['Right-click a message to save it', 'A Texts tab under Favorites that fills your message box'] },
   { name: 'FavouritesBackup', sprite: 'floppy', pitch: 'Keeps a copy of your favourites.', topic: 'Back up favorite GIFs', adds: ['A weekly backup, and one whenever you ask', 'Import only adds: nothing is removed or changed'] },
+  { name: 'ReplyReminder', sprite: 'reply', pitch: 'See which DMs you never answered.', topic: 'Unanswered DM reminders', adds: ['A “reply?” mark when they wrote last', 'Keeps no message text and asks Discord for nothing'] },
   { name: 'LocalTimestamps', sprite: 'clock', pitch: 'Times in messages, shown in your zone.', topic: 'Time zones in chat', adds: ['A badge after “8pm EST” with your own time', 'Leaves code blocks and links alone'] },
 ];
 

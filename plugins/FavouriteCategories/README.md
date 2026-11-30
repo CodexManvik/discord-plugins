@@ -9,6 +9,9 @@ A [BetterDiscord](https://betterdiscord.app) plugin. Your own categories for fav
 - **Right-click any favourite** to tick its categories, or type a name to make a new category with it in. Only the menu
   closes, not the picker, and the list keeps its place.
 - **Right-click a chip** to rename or delete it. Deleting a category keeps its favourites.
+- **Share packs:** right-click a chip → *Share as a pack* saves the category as a file in Downloads. Drop it in a chat, and
+  anyone with this plugin gets an *Add pack* button under it. They see what is inside before adding it. A pack only
+  carries links from Discord, Tenor, Giphy and Imgur, and nothing is ever sent for you.
 - **Bigger view:** Ctrl+Alt+G, or the ⤢ chip, opens a large window with the same chips, a search box and every kind
   you have on, for sorting a lot at once.
 - Works with [FavouriteVideos](../FavouriteVideos), [FavouriteImages](../FavouriteImages) and

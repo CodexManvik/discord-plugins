@@ -21,7 +21,9 @@ const parts = [
   { part: 'videos', plugin: 'FavouriteVideos', text: 'adds the Videos tab' },
   { part: 'pictures', plugin: 'FavouriteImages', text: 'adds the Pictures tab' },
   { part: 'files', plugin: 'FavouriteFiles', text: 'adds the Files tab' },
+  { part: 'snippets', plugin: 'FavouriteSnippets', text: 'adds the Texts tab' },
   { part: 'all', plugin: 'FavouritesBackup', text: 'copies all of it to one file' },
+  { part: 'chat', plugin: 'ReplyReminder', text: 'marks unanswered DMs, not the picker' },
   { part: 'chat', plugin: 'LocalTimestamps', text: 'works in the chat, not the picker' },
 ];
 const tiles = ['clock', 'picture', 'star', 'video', 'folder', 'floppy'] as const;
@@ -115,13 +117,13 @@ const schema = {
     <section class="win window reveal reveal-dissolve" id="together" aria-labelledby="together-h">
       <h2 id="together-h" class="bar">How they fit together</h2>
       <div class="window-body">
-        <p class="lead">Seven free Discord plugins for BetterDiscord. Each adds one part, so switch on only the parts you want.</p>
+        <p class="lead">Nine free Discord plugins for BetterDiscord. Each adds one part, so switch on only the parts you want.</p>
         <div class="fit" data-fit>
           <figure class="picker-figure">
-            <div class="picker" data-part="all" role="img" aria-label="Drawing of Discord’s GIF picker: a Search Favorites box, tabs for GIFs, Videos, Pictures and Files, category chips, and a grid of previews with a star on one">
+            <div class="picker" data-part="all" role="img" aria-label="Drawing of Discord’s GIF picker: a Search Favorites box, tabs for GIFs, Videos, Pictures, Files and Texts, category chips, and a grid of previews with a star on one">
               <p class="picker-search">Search Favorites</p>
               <p class="picker-tabs">
-                <span class="tab on">GIFs</span><span class="tab" data-part="videos">Videos</span><span class="tab" data-part="pictures">Pictures</span><span class="tab" data-part="files">Files</span>
+                <span class="tab on">GIFs</span><span class="tab" data-part="videos">Videos</span><span class="tab" data-part="pictures">Pictures</span><span class="tab" data-part="files">Files</span><span class="tab" data-part="snippets">Texts</span>
               </p>
               <p class="picker-chips" data-part="chips"><span class="chip on">All</span><span class="chip">Cats</span><span class="chip">Reactions</span><span class="chip">In no category</span><span class="chip">+ New</span></p>
               <div class="picker-grid" data-part="grid">
@@ -151,6 +153,7 @@ const schema = {
 
     <section class="install" id="install" aria-labelledby="install-h">
       <h2 id="install-h">Install in a minute</h2>
+      <p class="start-link"><a class="btn" href={href('start/')}>Never used BetterDiscord? Start here</a></p>
       <ol class="dialogs">
         <li class="win dialog reveal reveal-slide" style="--d:0">
           <h3>Install BetterDiscord</h3>

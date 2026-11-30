@@ -1,53 +1,48 @@
-# How the favourites plugins fit together
+# How the plugins fit together
 
-FastFavourites is being split into four plugins. Each one works alone, and they combine without getting in each other's
-way. This file is the agreement between them.
+Each plugin works alone. Together they share one row in the GIF picker, one set of categories, one backup and one pack
+format.
 
-| Plugin | Owns |
-| --- | --- |
-| **FastFavourites** | Fast GIF previews (smaller picker requests), background caching, speed profiles, and the dead-GIF tidy-up (auto-remove, *Check now*, *Put back*). |
-| **FavouriteVideos** | The star on videos in chats, the saved videos list, the **Videos** tab in the picker, sending, link renewal, and caching video stills. |
-| **FavouriteImages** | The same for pictures: star, saved list, **Pictures** tab, sending, renewal, caching. |
-| **FavouriteCategories** | Category chips under *Search Favorites* for whichever kinds are present (GIFs always; Videos and Pictures when their plugin is on), plus the right-click category menu. |
+## Kinds
 
-## The picker row
+The registry is at the top of `shared/base.js` (`FX_KINDS`, `FX_ORDER`, `FX_OWNERS`, `FX_DATA_KEY`). A kind listed there
+gets a tab, categories, the bigger view and (when listed in `PACK_KINDS` and in FavouritesBackup's `MEDIA`) packs and
+backups.
 
-- The row sits under *Search Favorites* in Discord's Favorites view.
-- Whichever plugin starts first and finds no row creates it, marked `data-owner="<plugin name>"`. The others add their
-  own parts to the existing row.
-- When the owner stops, it hands the row to the next plugin still running by firing `ff:row-orphaned`.
-- **Tabs**: GIFs (Discord's own grid) is always first. FavouriteVideos adds *Videos* and FavouriteImages adds
-  *Pictures*. Each media plugin draws its own grid over Discord's while its tab is selected.
-- **Chips**: FavouriteCategories adds chips after the tabs for the selected tab's kind. Without it, there are no chips
-  and each tab shows everything.
+| Kind | Owner | Saved under |
+| --- | --- | --- |
+| gifs | Discord's own favourites | Discord |
+| videos | FavouriteVideos | `videos` |
+| pictures | FavouriteImages | `pictures` |
+| files | FavouriteFiles | `files` |
+| snippets | FavouriteSnippets | `snippets` |
+
+An item is `{ url, name, label, addedAt, width, height, thumb?, type?, size?, text? }`. Its **key** is a Discord upload's
+file path (which survives link renewal), otherwise its `url`. A snippet's `url` is `snippet:<hash of the text>-<length>`.
 
 ## Talking to each other
 
-- **No globals.** Everything goes through `CustomEvent`s on `document`:
-  - `ff:tab-changed` `{ kind }`: the selected tab changed.
-  - `ff:items-changed` `{ kind }`: something was saved, removed or renewed.
-  - `ff:filter` `{ kind, keys | null }`: Categories asks the current tab's grid to show only these keys (`null` means
-    all).
-  - `ff:menu` `{ kind, item, menu }`: a tile's right-click menu is open, so plugins add their own items.
-- **Reading another plugin's data**: through `BdApi.Data.load('<plugin>', '<key>')`, read-only, with these shapes:
-  - `FavouriteVideos` → `videos`: `[{ url, name, label, addedAt, width, height, thumb? }]`
-  - `FavouriteImages` → `pictures`: the same shape.
-  - `FavouriteCategories` → `categories.gifs` / `categories.videos` / `categories.pictures`: `[{ id, name, items: [key] }]`
-- **The key of an item**: a Discord upload's file path (`/attachments/...`, which stays the same when the link's
-  signature is renewed), otherwise its full link.
+No globals: `CustomEvent`s on `document`, each with `from` in its detail.
 
-## Rules every plugin keeps
+- `fx:tab` `{ kind }`: the chosen tab changed.
+- `fx:items` `{ kind, added | removed | renewed }`: a saved list changed.
+- `fx:filter` `{ kind }`: categories or the chosen category changed.
+- `fx:menu` `{ kind, item, menu }`: a right-click menu is open; plugins add their items.
 
-- **Shared code.** It lives in `shared/` and a build step copies it into each plugin file. There are no remote
-  libraries, no minifying, and the plugin's header stays first.
-- **Its own CSS prefix**: `ff-` (FastFavourites), `fv-` (Videos), `fi-` (Images), `fc-` (Categories).
-- **Clean stop.** On stop, every DOM change, listener, timer and style is removed.
-- **No auto-update.** At most a notice linking to the release page.
-- **Migration from the single plugin.** On first start, each plugin imports its own keys from `FastFavourites` 1.x
-  settings (categories, saved videos, pictures, cache and tidy-up state). If the old all-in-one FastFavourites is still
-  on, the new plugins show a notice and do not start, so the GIF picker is never changed twice.
+Plugins read each other's data with `BdApi.Data.load`. FavouritesBackup and share packs also write other plugins' lists,
+only adding, and then fire `fx:items`.
 
-## Private (not in this repo)
+The picker row is `.fx-row`, made by whichever plugin gets there first; each plugin marks its parts `data-by="<name>"`.
 
-- **A small add-on** in the owner's own setup copies FavouriteVideos' saves into another app's list. The public plugins
-  know nothing about it.
+## Packs
+
+`<name>.favpack.json`: `{ open_with, app: "FavouritePack", format: 1, name, kind, items }`, at most 500 items and 1 MB.
+A pack is untrusted input: links must be `https` on the hosts in `PACK_HOSTS`, every field is checked, and its words are
+only ever set as text. A change to the shape raises `format`.
+
+## Rules
+
+- Shared code lives in `shared/` and `npm run build` copies it into each plugin, so every plugin stays one file.
+- A new plugin goes in `FAMILY` (`shared/family.js`) and `site/src/data/plugins.ts`.
+- Nothing downloads, installs or updates itself. Nothing is sent as a message except the item you click.
+- Stopping a plugin removes every DOM change, listener, timer and style.

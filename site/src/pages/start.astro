@@ -1,0 +1,46 @@
+---
+import Base from '../layouts/Base.astro';
+import Hud from '../components/Hud.astro';
+import Footer from '../components/Footer.astro';
+import Icon from '../components/Icon.astro';
+import { href } from '../data/paths';
+---
+<Base title="Start here: install BetterDiscord and these Discord plugins" description="New to BetterDiscord? What it is, the risk, how to install it, and a starter pack of Discord plugins for favourite GIFs and videos.">
+  <div class="page">
+    <Hud />
+    <main id="main" class="start">
+      <h1>Start here</h1>
+
+      <section class="win window" aria-labelledby="know-h">
+        <h2 id="know-h" class="bar"><span class="lamp lamp-big" aria-hidden="true"></span>Know this first</h2>
+        <div class="window-body">
+          <p>These plugins run on BetterDiscord, a free add-on for the Discord desktop app. Client mods like it are against Discord’s Terms of Service, so your account is at your own risk. If that is not for you, stop here.</p>
+          <p>Computers only: it does not work in the phone app or in a browser.</p>
+        </div>
+      </section>
+
+      <section class="win window" aria-labelledby="steps-h">
+        <h2 id="steps-h" class="bar">Three steps</h2>
+        <div class="window-body">
+          <ol class="steps">
+            <li>Install <a href="https://betterdiscord.app">BetterDiscord <Icon name="out" /></a>, from its own site only, and let it restart Discord.</li>
+            <li>Download the starter pack below and open the zip.</li>
+            <li>In Discord, open <em>User Settings → Plugins → Open Plugins Folder</em>, drag the files in, and switch each one on.</li>
+          </ol>
+          <p class="actions"><a class="btn btn-primary" href={href('download/starter-pack.zip')} download="starter-pack.zip">Download the starter pack</a></p>
+          <p>It holds <a href={href('plugins/FastFavourites/')}>FastFavourites</a>, <a href={href('plugins/FavouriteCategories/')}>FavouriteCategories</a>, <a href={href('plugins/FavouriteVideos/')}>FavouriteVideos</a> and <a href={href('plugins/FavouritesBackup/')}>FavouritesBackup</a>. <a href={href()}>All the plugins</a> are on the select screen.</p>
+        </div>
+      </section>
+
+      <section class="win window" aria-labelledby="pack-h">
+        <h2 id="pack-h" class="bar">A friend sent you a pack?</h2>
+        <div class="window-body">
+          <p>A <code>.favpack.json</code> file is a category of someone’s favourites. With FavouriteCategories on, an <strong>Add pack</strong> button shows under it in the chat. You see what is inside before anything is added, and nothing you have is removed.</p>
+          <p>A pack of videos, pictures, files or texts also needs the plugin for that kind; the button names it.</p>
+        </div>
+      </section>
+
+      <Footer />
+    </main>
+  </div>
+</Base>
